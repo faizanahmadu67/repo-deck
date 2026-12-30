@@ -26,6 +26,7 @@ window.ui = (() => {
     branch: ['M6 8.5v7', 'M18 8.5c0 5-12 3.500-12 7', 'M6 3.5a2.5 2.5 0 1 0 .01 0', 'M6 15.5a2.5 2.5 0 1 0 .01 0', 'M18 3.5a2.5 2.5 0 1 0 .01 0'],
     sync: ['M20 11a8 8 0 0 0-14.500-4L4 9', 'M4 4v5h5', 'M4 13a8 8 0 0 0 14.500 4L20 15', 'M20 20v-5h-5'],
     up: ['M12 20V5', 'M6 11l6-6 6 6'],
+    back: ['M19 12H5', 'M11 6l-6 6 6 6'],
     down: ['M12 4v15', 'M6 13l6 6 6-6'],
     caret: ['M7 10l5 5 5-5'],
     check: ['M5 12.500l5 5L19 7'],
@@ -79,13 +80,18 @@ window.ui = (() => {
 
   function toast(text, err) {
     const t = h('div', { class: err ? 'toast err' : 'toast', onclick: () => t.remove() }, text);
-    document.getElementById('toasts').append(t);
+    // An open dialog covers the rest of the page, so the message goes inside it.
+    const open = [...document.querySelectorAll('dialog[open]')].pop();
+    let box = document.getElementById('toasts');
+    if (open) box = open.querySelector(':scope > .toasts') || open.appendChild(h('div', { class: 'toasts' }));
+    box.append(t);
     setTimeout(() => t.remove(), err ? 9000 : 2800);
   }
 
   function copy(text) {
     const area = h('textarea', { value: text, style: 'position:fixed;opacity:0' });
-    document.body.append(area);
+    // Outside an open dialog nothing can be selected.
+    ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(area);
     area.select();
     let ok = false;
     try { ok = document.execCommand('copy'); } catch {}
@@ -109,7 +115,7 @@ window.ui = (() => {
         } else {
           inputs[f.key] = h(f.type === 'area' ? 'textarea' : 'input', { value: f.value || '', placeholder: f.hint || '' });
         }
-        if (f.type === 'folder') return h('label', {}, f.label, folderInput(inputs[f.key], f.browse));
+        if (f.type === 'folder') return h('label', {}, f.label, folderInput(inputs[f.key], f.disk));
         return h('label', {}, f.label, inputs[f.key]);
       });
       const close = (value) => { dlg.close(); resolve(value); };
@@ -126,33 +132,57 @@ window.ui = (() => {
     });
   }
   // A path field with a button that opens the folder chooser.
-  const folderInput = (input, browse) => h('div', { class: 'with-button' }, input,
+  const folderInput = (input, { browse, mkdir }) => h('div', { class: 'with-button' }, input,
     btn('Choose…', async (e) => {
       e.preventDefault();
-      const chosen = await folder(input.value.trim(), browse);
+      const chosen = await folder(input.value.trim(), { browse, mkdir });
       if (chosen === null) return;
       input.value = chosen;
       input.dispatchEvent(new Event('input'));
     }));
 
-  // Walks the folders on this computer. browse(path, hidden) lists one of them.
-  function folder(start, browse) {
+  // Walks the folders on this computer. browse(path, hidden) lists one of them,
+  // mkdir(parent, name) makes a new one.
+  function folder(start, { browse, mkdir }) {
     return new Promise((resolve) => {
-      let at = start;
+      let at = '';
       let hidden = false;
       const close = (value) => { picker.close(); resolve(value); };
       const where = h('input', { class: 'grow lerd-mono', 'aria-label': 'Folder path', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); load(where.value.trim()); } } });
       const list = h('div', { class: 'folders' });
       const note = h('div', { class: 'small bad' });
       const select = btn('Select this folder', () => close(at), 'primary');
+      const fail = (text, ...actions) => note.replaceChildren(h('span', {}, text), ...actions);
+      async function create(parent, name) {
+        try {
+          const made = await mkdir(parent, name);
+          adding.hidden = true;
+          await load(made.path);
+        } catch (e) {
+          fail(e.message);
+        }
+      }
+      const named = h('input', { class: 'grow', placeholder: 'New folder name', 'aria-label': 'New folder name', onkeydown: (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); create(at, named.value); }
+        if (e.key === 'Escape') { e.preventDefault(); adding.hidden = true; }
+      } });
+      const adding = h('div', { class: 'with-button', hidden: true }, named, btn('Create', () => create(at, named.value), 'primary'), btn('✕', () => { adding.hidden = true; }, '', { title: 'Cancel new folder' }));
+      const newFolder = btn('New folder', () => { adding.hidden = false; named.value = ''; named.focus(); });
       async function load(path) {
-        note.textContent = '';
+        note.replaceChildren();
+        select.disabled = false;
         let data;
         try {
           data = await browse(path, hidden);
         } catch (e) {
-          if (path === start && path) return load('');
-          note.textContent = e.message;
+          // A path that is not there yet can be created on the spot.
+          const cut = path.replace(/\/+$/, '');
+          const parent = cut.slice(0, cut.lastIndexOf('/')) || '/';
+          const name = cut.slice(cut.lastIndexOf('/') + 1);
+          if (!at) await load('');
+          where.value = path;
+          select.disabled = true;
+          fail(e.message, btn('Create this folder', () => create(parent, name)));
           return;
         }
         at = data.path;
@@ -165,9 +195,9 @@ window.ui = (() => {
         list.scrollTop = 0;
       }
       picker.replaceChildren(h('div', { class: 'working' }, h('strong', {}, 'Choose a folder'),
-        h('div', { class: 'with-button' }, where, btn('Home', () => load(''))), list, note,
+        h('div', { class: 'with-button' }, where, btn('Home', () => load(''))), list, adding, note,
         h('div', { class: 'tools' }, h('label', { class: 'check small' }, h('input', { type: 'checkbox', onchange: (e) => { hidden = e.target.checked; load(at); } }), 'Show hidden'),
-          h('span', { class: 'grow' }), btn('Cancel', () => close(null)), select)));
+          newFolder, h('span', { class: 'grow' }), btn('Cancel', () => close(null)), select)));
       picker.oncancel = () => resolve(null);
       picker.showModal();
       load(start);
@@ -217,17 +247,25 @@ window.ui = (() => {
     };
   }
 
-  // A panel hanging off a toolbar button, or a menu at the pointer. One at a time.
+  // A panel hanging off a toolbar button, or a menu at the pointer. A menu asked
+  // for inside a panel opens on top of it.
   let opened = '';
-  function closePop() {
-    opened = '';
-    pop.replaceChildren();
+  const layers = [];
+  function closeTop() {
+    layers.pop()?.forEach((el) => el.remove());
+    if (!layers.length) opened = '';
   }
-  function show(key, panel, x, y) {
-    closePop();
-    opened = key;
-    const shade = h('div', { class: 'shade', onmousedown: closePop, oncontextmenu: (e) => { e.preventDefault(); closePop(); } });
-    pop.replaceChildren(shade, panel);
+  function closePop() {
+    while (layers.length) closeTop();
+  }
+  function show(key, panel, x, y, stack) {
+    if (!stack) {
+      closePop();
+      opened = key;
+    }
+    const shade = h('div', { class: 'shade', onmousedown: closeTop, oncontextmenu: (e) => { e.preventDefault(); closeTop(); } });
+    pop.append(shade, panel);
+    layers.push([shade, panel]);
     panel.style.left = `${Math.max(4, Math.min(x, window.innerWidth - panel.offsetWidth - 4))}px`;
     panel.style.top = `${Math.max(4, Math.min(y, window.innerHeight - panel.offsetHeight - 4))}px`;
   }
@@ -245,10 +283,13 @@ window.ui = (() => {
     const list = items.filter(Boolean);
     if (!list.length) return;
     const box = event.type === 'click' ? event.currentTarget.getBoundingClientRect() : null;
+    const inside = pop.contains(event.currentTarget);
     const panel = h('div', { class: 'panel menu', role: 'menu' }, list.map((item) => (item === '-' ? h('hr')
       : btn(item[0], () => { closePop(); item[1](); }, item[2] ? 'danger' : '', { role: 'menuitem' }))));
-    show('menu', panel, box ? box.left : event.clientX, box ? box.bottom : event.clientY);
+    // A second menu replaces the first; the panel below stays.
+    if (layers.at(-1)?.[1].classList.contains('menu')) closeTop();
+    show('menu', panel, box ? box.left : event.clientX, box ? box.bottom : event.clientY, inside);
   }
 
-  return { h, btn, pill, icon, badge, fileLabel, ago, avatar, toast, copy, ask, sure, progress, folder, folderInput, dropdown, menu, closePop, isOpen: () => opened !== '' || dlg.open || picker.open };
+  return { h, btn, pill, icon, badge, fileLabel, ago, avatar, toast, copy, ask, sure, progress, folder, folderInput, dropdown, menu, closePop, closeTop, isOpen: () => opened !== '' || dlg.open || picker.open };
 })();

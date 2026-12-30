@@ -1,7 +1,7 @@
 api_version: 1
 name: repo-deck
 lerd: ">=1.38"
-version: 0.2.0
+version: 0.2.1
 description: A Git desktop for every Lerd project, with changes, history, branches, stash, sync and GitHub
 docs: DOCS.md
 icon: ui/icon.svg

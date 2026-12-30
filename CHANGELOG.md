@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+- The progress window is wider and keeps git's progress on one line.
+- Fixed: Add and the other menus inside the project and branch lists closed the list.
+- A back button returns from a project to All projects.
+- Create a new folder from the folder chooser.
+- Fixed: the button for signing in to GitHub copied the link and did not open it. It now copies the code and opens GitHub.
+- Fixed: messages and Copy did not work while a window was open.
+
 ## 0.2.0
 - New layout in the style of a desktop Git client: repository, branch and sync in a top toolbar; Changes, History and GitHub beside the diff.
 - Commit single lines, not only whole files or hunks.

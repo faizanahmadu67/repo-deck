@@ -6,10 +6,11 @@ window.github = (() => {
 
   const head = (title, close) => h('div', { class: 'modal-head' }, h('strong', {}, title), btn('✕', close, 'ghost', { title: 'Close' }));
   const list = (rpc) => rpc('accounts', { project: undefined });
+  const DEVICE = 'https://github.com/login/device';
   const loading = (text) => h('div', { class: 'pad muted' }, text);
 
   // Resolves with { url, parent, name, account }, or null.
-  function cloneDialog({ rpc, browse, parent, manage }) {
+  function cloneDialog({ rpc, disk, parent, manage }) {
     return new Promise((resolve) => {
       let tab = 'github';
       let account = '';
@@ -76,7 +77,7 @@ window.github = (() => {
         body.replaceChildren(...(tab === 'github'
           ? [h('div', { class: 'with-button' }, accountSelect, filter, btn(icon('sync'), loadRepos, '', { title: 'Refresh the list' })), repoBox]
           : [h('label', {}, 'Repository URL', url), h('label', {}, 'Folder name (optional)', name)]),
-        h('label', {}, 'Local path', folderInput(path, browse)));
+        h('label', {}, 'Local path', folderInput(path, disk)));
         check();
       }
       const submit = (e) => {
@@ -138,11 +139,19 @@ window.github = (() => {
           running = false;
           rpc('cancelLogin', { token, project: undefined }).catch(() => {});
         };
+        const openDevicePage = async () => {
+          if (/^\w{4}-\w{4}$/.test(code.textContent)) copy(code.textContent);
+          try {
+            await rpc('openWeb', { url: DEVICE, project: undefined });
+          } catch (e) {
+            toast(`${e.message}. Open ${DEVICE} yourself.`, true);
+          }
+        };
         body.replaceChildren(
           h('div', {}, '1. Copy this one-time code'), code,
           h('div', { class: 'tools' }, btn('Copy code', () => copy(code.textContent))),
           h('div', {}, '2. Open GitHub, sign in with the account you want to add, and paste the code'),
-          h('div', { class: 'tools' }, btn('Open github.com/login/device', () => rpc('openWeb', { url: 'https://github.com/login/device', project: undefined }).catch(() => copy('https://github.com/login/device')), 'primary')),
+          h('div', { class: 'tools' }, btn('Copy code and open GitHub', openDevicePage, 'primary')),
           h('div', { class: 'muted small' }, 'To add a second account, sign out of GitHub in the browser first, or use a private window. This window updates by itself.'),
           h('div', { class: 'progress unknown' }, h('i')),
           h('div', { class: 'tools' }, btn('Cancel', () => { cancel(); show(); })));

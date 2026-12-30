@@ -289,3 +289,15 @@ test('browse lists folders only', async () => {
   assert.ok(!out.dirs.some((d) => d.name === 'gitconfig'));
   await assert.rejects(dispatch({ action: 'browse', path: path.join(root, 'nope') }), /Cannot open/);
 });
+
+test('a link opens without a project, and only https', async () => {
+  await assert.rejects(dispatch({ action: 'openWeb', url: 'file:///etc/passwd' }), /https/);
+});
+
+test('a new folder is made where asked, and nowhere else', async () => {
+  const made = await dispatch({ action: 'mkdir', parent: root, name: 'fresh' });
+  assert.ok(fs.statSync(made.path).isDirectory());
+  await assert.rejects(dispatch({ action: 'mkdir', parent: root, name: 'fresh' }), /already exists/);
+  for (const name of ['', '..', 'a/b', '../x']) await assert.rejects(dispatch({ action: 'mkdir', parent: root, name }), /without slashes/);
+  await assert.rejects(dispatch({ action: 'mkdir', parent: 'relative', name: 'x' }), /Choose where/);
+});

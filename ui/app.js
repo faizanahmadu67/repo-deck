@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const { h, btn, pill, icon, badge, fileLabel, ago, avatar, toast, copy, ask, sure, progress, dropdown, menu, closePop, isOpen } = window.ui;
+  const { h, btn, pill, icon, badge, fileLabel, ago, avatar, toast, copy, ask, sure, progress, dropdown, menu, closePop, closeTop, isOpen } = window.ui;
   const app = document.getElementById('app');
   const siteMode = document.body.dataset.mode === 'site';
   const freshDraft = () => ({ summary: '', description: '', coauthors: '', showCoauthors: false, amend: false });
@@ -204,18 +204,21 @@
 
   /* ---------- actions ---------- */
 
-  const browse = (path, hidden) => rpc('browse', { path, hidden, project: undefined });
+  const disk = {
+    browse: (path, hidden) => rpc('browse', { path, hidden, project: undefined }),
+    mkdir: (parent, name) => rpc('mkdir', { parent, name, project: undefined }),
+  };
   // Where the last clone or the other projects already live.
   const codeFolder = () => S.lastParent || (S.list[0]?.path || '').split('/').slice(0, -1).join('/');
 
   async function addProject() {
-    const v = await ask('Add a local folder', [{ key: 'path', label: 'Folder', hint: '/home/you/code/project', type: 'folder', browse }], { ok: 'Add' });
+    const v = await ask('Add a local folder', [{ key: 'path', label: 'Folder', hint: '/home/you/code/project', type: 'folder', disk }], { ok: 'Add' });
     if (!v) return;
     const res = await slow('add', { path: v.path, project: undefined }, v.path, 'Folder added');
     if (res) open(res.id);
   }
   async function cloneProject() {
-    const v = await window.github.cloneDialog({ rpc, browse, parent: codeFolder(), manage: manageAccounts });
+    const v = await window.github.cloneDialog({ rpc, disk, parent: codeFolder(), manage: manageAccounts });
     if (!v) return;
     S.lastParent = v.parent;
     const res = await slow('clone', { ...v, project: undefined }, v.url, 'Cloned');
@@ -429,6 +432,7 @@
     const name = d?.project.name || (S.id ? 'Loading…' : 'All projects');
     const bar = [siteMode ? h('div', { class: 'tool repo still' }, icon('repo'), h('span', { class: 'lines' }, h('small', {}, 'Repository'), h('strong', {}, name)))
       : tool('repo', 'repo', 'Current repository', name, (e) => dropdown('repo', e.currentTarget, repoList()), { id: 'repo' })];
+    if (S.id && !siteMode) bar.unshift(btn([icon('back'), h('span', {}, 'All projects')], () => open(''), 'tool back', { title: 'Back to all projects (Alt+Left)', id: 'back' }));
     if (S.id && d?.repo) {
       const st = d.status;
       bar.push(tool('branch', 'branch', st.detached ? 'Detached HEAD' : 'Current branch', st.detached ? d.last?.subject || 'HEAD' : st.branch,
@@ -812,8 +816,9 @@
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') return closePop();
+    if (e.key === 'Escape') return closeTop();
     if (isOpen()) return;
+    if (e.altKey && e.key === 'ArrowLeft' && S.id && !siteMode) { e.preventDefault(); return open(''); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && S.tab === 'changes' && S.id) document.getElementById('commit')?.click();
     else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) {
       if (step(e.key === 'ArrowDown' ? 1 : -1)) {
