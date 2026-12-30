@@ -66,9 +66,9 @@ gh auth login
 ## What it reads, changes and sends
 
 - **Reads** the site list from Lerd's API, and the git data of those projects and the folders you add.
-- **Changes** only those projects, and only when you press a button. `git init` also writes a starter `.gitignore` if there is none. Clone writes to the folder you choose.
+- **Changes** only those projects, and only when you press a button. `git init` also writes a starter `.gitignore` if there is none. Clone writes to the folder you choose. Saving in the Git identity dialog sets `user.name` and `user.email` in your global git config, or in the project's own config if you tick "Only for this project".
 - **Stores** the list of folders you added in the plugin's data folder.
-- **Sends** data over the network only when you press fetch, pull, push, clone, publish or open the GitHub tab. It goes to your git remote, or to GitHub through `gh`, using your own credentials. RepoDeck never reads or stores your keys or tokens.
+- **Sends** data over the network only when you press fetch, pull, push, clone, publish, open the GitHub tab or open the Git identity dialog (which asks `gh` who is signed in). It goes to your git remote, or to GitHub through `gh`, using your own credentials. RepoDeck never reads or stores your keys or tokens.
 - No analytics, no third party assets, no npm dependencies.
 
 ## Not included yet

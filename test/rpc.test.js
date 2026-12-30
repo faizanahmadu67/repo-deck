@@ -198,3 +198,16 @@ test('manifest only names files that exist, and every run is executable', () => 
   for (const [, run] of yaml.matchAll(/run: (\S+)/g)) fs.accessSync(path.join(root2, run), fs.constants.X_OK);
   for (const [f] of yaml.matchAll(/(?:ui|docs|bin)\/[\w.-]+|DOCS\.md/g)) assert.ok(fs.existsSync(path.join(root2, f)), f);
 });
+
+test('a symlinked .gitignore is never written through', async () => {
+  const other = path.join(root, 'linked');
+  const outside = path.join(root, 'outside.txt');
+  fs.mkdirSync(other);
+  fs.writeFileSync(outside, 'keep\n');
+  fs.symlinkSync(outside, path.join(other, '.gitignore'));
+  fs.writeFileSync(path.join(other, 'x.txt'), 'x\n');
+  await dispatch({ action: 'add', path: other });
+  await assert.rejects(dispatch({ action: 'init', project: other }), /symlink/);
+  await assert.rejects(dispatch({ action: 'ignore', project: other, file: 'x.txt' }), /symlink/);
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'keep\n');
+});
