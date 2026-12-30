@@ -1,0 +1,16 @@
+#!/usr/bin/env node
+'use strict';
+const { dispatch } = require('../lib/rpc');
+
+let body = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (d) => (body += d));
+process.stdin.on('end', async () => {
+  try {
+    const result = await dispatch(JSON.parse(body || '{}'));
+    process.stdout.write(JSON.stringify({ data: result ?? {} }));
+  } catch (e) {
+    // Answered as data, so the page can show git's own message.
+    process.stdout.write(JSON.stringify({ error: e.message }));
+  }
+});

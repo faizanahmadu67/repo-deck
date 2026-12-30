@@ -1,0 +1,200 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'repodeck-'));
+process.env.LERD_PLUGIN_DATA = path.join(root, 'data');
+process.env.GIT_CONFIG_GLOBAL = path.join(root, 'gitconfig');
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, '[user]\nname=Tester\nemail=t@example.test\n[init]\ndefaultBranch=main\n');
+delete process.env.LERD_API_URL;
+
+const { dispatch } = require('../lib/rpc');
+const remote = path.join(root, 'remote.git');
+const dir = path.join(root, 'my project');
+const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' });
+const write = (f, t) => fs.writeFileSync(path.join(dir, f), t);
+const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+const call = (action, args = {}) => dispatch({ action, project: dir, ...args });
+const commitAll = async (summary) => {
+  const { status } = await call('open');
+  await call('commit', { summary, files: status.files.map((f) => f.path) });
+};
+const lines = (n, edit = {}) => Array.from({ length: n }, (_, i) => edit[i] ?? `line ${i}`).join('\n') + '\n';
+
+test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+test('add folder and initialise', async () => {
+  fs.mkdirSync(dir);
+  sh(root, 'init', '--bare', '-q', remote);
+  await dispatch({ action: 'add', path: dir });
+  assert.equal((await call('open')).repo, false);
+  await call('init');
+  assert.equal((await call('open')).repo, true);
+  assert.match(read('.gitignore'), /\.env/);
+});
+
+test('first commit leaves unticked files out', async () => {
+  write('a.txt', lines(30));
+  write('skip.txt', 'no\n');
+  await call('commit', { summary: 'first', files: ['a.txt', '.gitignore'] });
+  const { status } = await call('open');
+  assert.deepEqual(status.files.map((f) => f.path), ['skip.txt']);
+  fs.rmSync(path.join(dir, 'skip.txt'));
+});
+
+test('commit a single hunk, with description and co-author', async () => {
+  write('a.txt', lines(30, { 1: 'TOP', 28: 'BOTTOM' }));
+  const d = await call('diff', { file: 'a.txt' });
+  assert.equal(d.hunks, true);
+  assert.equal(d.text.match(/^@@/gm).length, 2);
+  await call('commit', { summary: 'only bottom', description: 'why', coauthors: ['A B <a@b.test>'], files: ['a.txt'], hunks: { 'a.txt': { pick: [1], text: d.text } } });
+  assert.match(sh(dir, 'show', 'HEAD:a.txt'), /BOTTOM/);
+  assert.doesNotMatch(sh(dir, 'show', 'HEAD:a.txt'), /TOP/);
+  assert.match(read('a.txt'), /TOP/);
+  assert.match(sh(dir, 'log', '-1', '--format=%B'), /why[\s\S]*Co-authored-by: A B/);
+});
+
+test('a stale partial selection is refused', async () => {
+  const text = (await call('diff', { file: 'a.txt' })).text;
+  write('a.txt', read('a.txt') + 'later edit\n');
+  await assert.rejects(call('commit', { summary: 'x', files: ['a.txt'], hunks: { 'a.txt': { pick: [0], text } } }), /changed since/);
+});
+
+test('discard, amend, undo', async () => {
+  await call('discard', { files: ['a.txt'] });
+  assert.doesNotMatch(read('a.txt'), /TOP/);
+  write('b.txt', 'b\n');
+  await commitAll('add b');
+  await call('commit', { summary: 'add b amended', amend: true, files: [] });
+  assert.equal(sh(dir, 'log', '-1', '--format=%s').trim(), 'add b amended');
+  assert.equal((await call('undo')).message, 'add b amended');
+  assert.equal((await call('open')).status.files[0].path, 'b.txt');
+  await commitAll('add b');
+});
+
+test('discard handles renamed, deleted and untracked files', async () => {
+  sh(dir, 'mv', 'b.txt', 'c.txt');
+  fs.rmSync(path.join(dir, 'a.txt'));
+  write('new.txt', 'x\n');
+  await call('discard', { files: ['c.txt', 'a.txt', 'new.txt'] });
+  assert.equal((await call('open')).status.files.length, 0);
+});
+
+test('history, show, tag, revert, cherry-pick, reset', async () => {
+  const log = await call('history');
+  assert.equal(log[0].subject, 'add b');
+  assert.equal((await call('history', { search: 'bottom' })).length, 1);
+  assert.match((await call('show', { hash: log[0].hash })).text, /\+b/);
+  await call('tag', { name: 'v1.0.0', hash: log[0].hash });
+  assert.deepEqual((await call('branches')).tags, ['v1.0.0']);
+  await call('deleteTag', { name: 'v1.0.0' });
+  await call('revert', { hash: log[0].hash });
+  assert.equal(fs.existsSync(path.join(dir, 'b.txt')), false);
+  await call('reset', { hash: log[0].hash, hard: true });
+  await call('createBranch', { name: 'pick', from: log[1].hash });
+  await call('cherryPick', { hash: log[0].hash });
+  assert.equal(read('b.txt'), 'b\n');
+  await call('switch', { name: 'main' });
+  await call('deleteBranch', { name: 'pick', force: true });
+});
+
+test('branches, compare, merge, squash, rebase, stash', async () => {
+  for (const [name, mode] of [['f/merge', 'merge'], ['f/squash', 'squash'], ['f/rebase', 'rebase']]) {
+    await call('createBranch', { name });
+    write(`${mode}.txt`, `${mode}\n`);
+    await commitAll(`work ${mode}`);
+    await call('switch', { name: 'main' });
+    assert.equal((await call('compare', { name })).behind.length, 1);
+    await call('merge', { name, mode });
+    assert.equal(read(`${mode}.txt`), `${mode}\n`);
+  }
+  await call('renameBranch', { name: 'f/merge', to: 'done' });
+  await call('deleteBranch', { name: 'done' });
+  write('b.txt', 'changed\n');
+  await call('switch', { name: 'f/squash', stash: true });
+  await call('switch', { name: 'main' });
+  const { stashes } = await call('open');
+  assert.equal(stashes.length, 1);
+  assert.match((await call('stashShow', { ref: stashes[0].ref })).text, /changed/);
+  await call('stashPop', { ref: stashes[0].ref });
+  assert.equal(read('b.txt'), 'changed\n');
+  await call('discard', { files: ['b.txt'] });
+});
+
+test('conflicts: resolve and continue, or abort', async () => {
+  await call('createBranch', { name: 'other' });
+  write('b.txt', 'theirs\n');
+  await commitAll('theirs');
+  await call('switch', { name: 'main' });
+  write('b.txt', 'ours\n');
+  await commitAll('ours');
+  await assert.rejects(call('merge', { name: 'other' }));
+  let { status } = await call('open');
+  assert.equal(status.operation, 'merge');
+  assert.equal(status.files[0].status, 'U');
+  await assert.rejects(call('resolveFile', { file: 'b.txt' }), /markers/);
+  await call('abort');
+  assert.equal(read('b.txt'), 'ours\n');
+  await assert.rejects(call('merge', { name: 'other' }));
+  await call('resolveFile', { file: 'b.txt', side: 'theirs' });
+  await call('continue');
+  ({ status } = await call('open'));
+  assert.equal(status.operation, '');
+  assert.equal(read('b.txt'), 'theirs\n');
+  await assert.rejects(call('merge', { name: 'f/squash', mode: 'rebase' })).catch(() => {});
+  if ((await call('open')).status.operation) await call('abort');
+});
+
+test('remote: push, fetch, pull, clone, summary', async () => {
+  await call('addRemote', { url: `file://${remote}` });
+  await call('push');
+  let { status } = await call('open');
+  assert.equal(status.upstream, 'origin/main');
+  assert.equal(status.ahead, 0);
+  const parent = path.join(root, 'clones');
+  fs.mkdirSync(parent);
+  const { id } = await dispatch({ action: 'clone', url: `file://${remote}`, parent, name: 'copy' });
+  fs.writeFileSync(path.join(id, 'from-clone.txt'), 'hi\n');
+  await dispatch({ action: 'commit', project: id, summary: 'from clone', files: ['from-clone.txt'] });
+  await dispatch({ action: 'push', project: id });
+  await call('fetch');
+  assert.equal((await call('open')).status.behind, 1);
+  await assert.rejects(call('undo'), /already pushed/);
+  await call('pull');
+  assert.equal(read('from-clone.txt'), 'hi\n');
+  const all = await dispatch({ action: 'projects' });
+  assert.equal(all.length, 2);
+  assert.ok(all.every((p) => p.repo && !p.error));
+});
+
+test('hostile input is refused', async () => {
+  const hash = sh(dir, 'rev-parse', 'HEAD').trim();
+  await assert.rejects(dispatch({ action: 'open', project: '/etc' }), /Unknown project/);
+  await assert.rejects(dispatch({ action: 'constructor' }), /Unknown action/);
+  await assert.rejects(call('diff', { file: '../../etc/passwd' }), /outside/);
+  await assert.rejects(call('discard', { files: ['../x'] }), /outside/);
+  await assert.rejects(call('switch', { name: '--orphan' }), /Invalid/);
+  await assert.rejects(call('show', { hash: '--output=/tmp/x' }), /Invalid/);
+  await assert.rejects(call('createBranch', { name: 'bad..name' }), /valid branch/);
+  await assert.rejects(call('addRemote', { url: 'ext::sh -c id' }), /address/);
+  await assert.rejects(call('openWeb', { url: 'file:///etc/passwd' }), /https/);
+  await assert.rejects(call('stashDrop', { ref: '--all' }), /Invalid/);
+  assert.equal(sh(dir, 'rev-parse', 'HEAD').trim(), hash);
+});
+
+test('bin/rpc answers JSON over stdin', () => {
+  const out = spawnSync(path.join(__dirname, '../bin/rpc'), { input: '{"action":"projects"}', encoding: 'utf8' });
+  assert.equal(JSON.parse(out.stdout).data.length, 2);
+});
+
+test('manifest only names files that exist, and every run is executable', () => {
+  const root2 = path.join(__dirname, '..');
+  const yaml = fs.readFileSync(path.join(root2, 'plugin.yaml'), 'utf8');
+  for (const [, run] of yaml.matchAll(/run: (\S+)/g)) fs.accessSync(path.join(root2, run), fs.constants.X_OK);
+  for (const [f] of yaml.matchAll(/(?:ui|docs|bin)\/[\w.-]+|DOCS\.md/g)) assert.ok(fs.existsSync(path.join(root2, f)), f);
+});

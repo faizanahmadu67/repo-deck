@@ -1,0 +1,31 @@
+api_version: 1
+name: repo-deck
+lerd: ">=1.38"
+version: 0.1.0
+description: A Git desktop for every Lerd project, with changes, history, branches, stash, sync and GitHub
+docs: DOCS.md
+icon: ui/icon.svg
+screenshots: [docs/overview.png, docs/changes.png, docs/history.png]
+platforms: [linux, macos]
+requires: [git]
+
+commands:
+  - name: status
+    usage: Show the git status of every Lerd project
+    run: bin/status
+
+api:
+  - path: rpc
+    methods: [POST]
+    run: bin/rpc
+    loopback_only: true
+    timeout: 10m
+
+ui:
+  page:
+    title: RepoDeck
+    icon: ui/icon.svg
+    entry: ui/index.html
+  site_tab:
+    title: Git
+    entry: ui/site.html

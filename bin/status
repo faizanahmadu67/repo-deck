@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+'use strict';
+const projects = require('../lib/projects');
+
+(async () => {
+  const list = await Promise.all((await projects.all()).map(projects.summary));
+  if (!list.length) return console.log('No projects found.');
+  const width = Math.max(...list.map((p) => p.name.length));
+  for (const p of list) {
+    const info = !p.repo ? 'not a git repository'
+      : p.error ? p.error
+      : `${p.branch}  ${p.changes} changed  ↑${p.ahead} ↓${p.behind}`;
+    console.log(`${p.name.padEnd(width)}  ${info}`);
+  }
+})().catch((e) => { console.error(e.message); process.exit(1); });
