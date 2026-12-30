@@ -125,7 +125,7 @@
       else if (line[0] === '\\') rows.push(row('meta', '', '', line));
       else rows.push(row('', oldNo++, newNo++, line || ' '));
     }
-    return h('div', { class: 'diff' }, rows);
+    return h('div', { class: 'diff lerd-mono' }, rows);
   }
 
   /* ---------- data ---------- */
@@ -305,7 +305,7 @@
         onclick: (e) => { e.stopPropagation(); e.target.checked ? S.off.delete(f.path) : S.off.add(f.path); delete S.hunks[f.path]; render(); } }),
       h('span', { class: 'path' }, f.path.split('/').pop(),
         h('span', { class: 'dir' }, f.path.split('/').slice(0, -1).join('/'))),
-      h('span', { class: `st ${f.status === '?' ? 'q' : f.status}` }, f.status === '?' ? 'N' : f.status)));
+      h('span', { class: `st lerd-mono ${f.status === '?' ? 'q' : f.status}` }, f.status === '?' ? 'N' : f.status)));
     const d = S.draft;
     const field = (tag, key, placeholder) => h(tag, { placeholder, value: d[key], id: `c-${key}`, oninput: (e) => { d[key] = e.target.value; } });
     const current = st.files.find((f) => f.path === S.file);
