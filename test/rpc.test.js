@@ -20,6 +20,8 @@ const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' });
 const write = (f, t) => fs.writeFileSync(path.join(dir, f), t);
 const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
 const call = (action, args = {}) => dispatch({ action, project: dir, ...args });
+const changed = (text, ...words) => text.split('\n')
+  .flatMap((l, i) => (/^[+-]/.test(l) && words.some((w) => l.slice(1) === w) ? [i] : []));
 const commitAll = async (summary) => {
   const { status } = await call('open');
   await call('commit', { summary, files: status.files.map((f) => f.path) });
@@ -47,12 +49,12 @@ test('first commit leaves unticked files out', async () => {
   fs.rmSync(path.join(dir, 'skip.txt'));
 });
 
-test('commit a single hunk, with description and co-author', async () => {
+test('commit picked lines, with description and co-author', async () => {
   write('a.txt', lines(30, { 1: 'TOP', 28: 'BOTTOM' }));
   const d = await call('diff', { file: 'a.txt' });
-  assert.equal(d.hunks, true);
+  assert.equal(d.selectable, true);
   assert.equal(d.text.match(/^@@/gm).length, 2);
-  await call('commit', { summary: 'only bottom', description: 'why', coauthors: ['A B <a@b.test>'], files: ['a.txt'], hunks: { 'a.txt': { pick: [1], text: d.text } } });
+  await call('commit', { summary: 'only bottom', description: 'why', coauthors: ['A B <a@b.test>'], files: ['a.txt'], lines: { 'a.txt': { pick: changed(d.text, 'BOTTOM', 'line 28'), text: d.text } } });
   assert.match(sh(dir, 'show', 'HEAD:a.txt'), /BOTTOM/);
   assert.doesNotMatch(sh(dir, 'show', 'HEAD:a.txt'), /TOP/);
   assert.match(read('a.txt'), /TOP/);
@@ -62,7 +64,7 @@ test('commit a single hunk, with description and co-author', async () => {
 test('a stale partial selection is refused', async () => {
   const text = (await call('diff', { file: 'a.txt' })).text;
   write('a.txt', read('a.txt') + 'later edit\n');
-  await assert.rejects(call('commit', { summary: 'x', files: ['a.txt'], hunks: { 'a.txt': { pick: [0], text } } }), /changed since/);
+  await assert.rejects(call('commit', { summary: 'x', files: ['a.txt'], lines: { 'a.txt': { pick: [5], text } } }), /changed since/);
 });
 
 test('discard, amend, undo', async () => {
@@ -89,7 +91,10 @@ test('history, show, tag, revert, cherry-pick, reset', async () => {
   const log = await call('history');
   assert.equal(log[0].subject, 'add b');
   assert.equal((await call('history', { search: 'bottom' })).length, 1);
-  assert.match((await call('show', { hash: log[0].hash })).text, /\+b/);
+  const shown = await call('show', { hash: log[0].hash });
+  assert.deepEqual(shown.files.map((f) => [f.status, f.path]), [['A', 'b.txt']]);
+  assert.equal(shown.added, 1);
+  assert.match((await call('commitDiff', { hash: log[0].hash, file: 'b.txt' })).text, /\+b/);
   await call('tag', { name: 'v1.0.0', hash: log[0].hash });
   assert.deepEqual((await call('branches')).tags, ['v1.0.0']);
   await call('deleteTag', { name: 'v1.0.0' });
@@ -158,7 +163,9 @@ test('remote: push, fetch, pull, clone, summary', async () => {
   assert.equal(status.ahead, 0);
   const parent = path.join(root, 'clones');
   fs.mkdirSync(parent);
-  const { id } = await dispatch({ action: 'clone', url: `file://${remote}`, parent, name: 'copy' });
+  const { id } = await dispatch({ action: 'clone', url: `file://${remote}`, parent, name: 'copy', token: 'abc' });
+  assert.deepEqual(await dispatch({ action: 'progress', token: 'abc' }), { line: '' });
+  await assert.rejects(dispatch({ action: 'clone', url: `file://${remote}`, parent, name: 'other', token: '../x' }), /token/);
   fs.writeFileSync(path.join(id, 'from-clone.txt'), 'hi\n');
   await dispatch({ action: 'commit', project: id, summary: 'from clone', files: ['from-clone.txt'] });
   await dispatch({ action: 'push', project: id });
@@ -210,4 +217,75 @@ test('a symlinked .gitignore is never written through', async () => {
   await assert.rejects(dispatch({ action: 'init', project: other }), /symlink/);
   await assert.rejects(dispatch({ action: 'ignore', project: other, file: 'x.txt' }), /symlink/);
   assert.equal(fs.readFileSync(outside, 'utf8'), 'keep\n');
+});
+
+test('picking lines around a missing final newline', async () => {
+  const d2 = path.join(root, 'eol');
+  fs.mkdirSync(d2);
+  await dispatch({ action: 'add', path: d2 });
+  await dispatch({ action: 'init', project: d2 });
+  fs.writeFileSync(path.join(d2, 'f'), 'a\nb');
+  await dispatch({ action: 'commit', project: d2, summary: 'one', files: ['f'] });
+  fs.writeFileSync(path.join(d2, 'f'), 'a\nB\nc\n');
+  const { text } = await dispatch({ action: 'diff', project: d2, file: 'f' });
+  await dispatch({ action: 'commit', project: d2, summary: 'add c only', files: ['f'], lines: { f: { pick: changed(text, 'c'), text } } });
+  assert.equal(sh(d2, 'show', 'HEAD:f'), 'a\nb\nc\n');
+});
+
+test('continue refuses conflicts and leaves new files alone', async () => {
+  await call('createBranch', { name: 'clash' });
+  write('b.txt', 'left\n');
+  await commitAll('left');
+  await call('switch', { name: 'main' });
+  write('b.txt', 'right\n');
+  await commitAll('right');
+  await assert.rejects(call('merge', { name: 'clash' }));
+  await assert.rejects(call('continue'), /Resolve all conflicts/);
+  write('unrelated.txt', 'x\n');
+  write('b.txt', 'both\n');
+  await call('resolveFile', { file: 'b.txt' });
+  await call('continue');
+  assert.deepEqual((await call('open')).status.files.map((f) => f.path), ['unrelated.txt']);
+  fs.rmSync(path.join(dir, 'unrelated.txt'));
+});
+
+test('a failed switch gives the stashed changes back', async () => {
+  write('b.txt', 'wip\n');
+  await assert.rejects(call('switch', { name: 'no-such-branch', stash: true }));
+  assert.equal(read('b.txt'), 'wip\n');
+  assert.equal((await call('open')).stashes.length, 0);
+  await call('discard', { files: ['b.txt'] });
+});
+
+test('image preview never follows a link', async () => {
+  write('pic.png', 'not really a png');
+  assert.match((await call('diff', { file: 'pic.png' })).image.after, /^data:image\/png;base64,/);
+  fs.rmSync(path.join(dir, 'pic.png'));
+  fs.symlinkSync(path.join(root, 'gitconfig'), path.join(dir, 'pic.png'));
+  assert.equal((await call('diff', { file: 'pic.png' })).image, null);
+  fs.rmSync(path.join(dir, 'pic.png'));
+});
+
+test('gh account list is read, and account names cannot carry shell text', () => {
+  const github = require('../lib/github');
+  const out = 'github.com\n  ✓ Logged in to github.com account one (keyring)\n  - Active account: false\n  ✓ Logged in to github.com account two-2 (keyring)\n  - Active account: true\n  X Failed to log in to github.com account bad\n  - Active account: false\n';
+  assert.deepEqual(github.parseAccounts(out), [{ name: 'one', active: false }, { name: 'two-2', active: true }]);
+  assert.throws(() => github.gitAuth('a"; rm -rf ~; "'), /Invalid account/);
+  assert.throws(() => github.accountName('--user'), /Invalid account/);
+  assert.equal(github.gitAuth('')?.length, 0);
+});
+
+test('the chosen account stays in the repository and clears again', async () => {
+  await call('setAccount', { name: 'someone' });
+  assert.equal((await call('open')).account, 'someone');
+  await call('push');
+  await call('setAccount', { name: '' });
+  assert.equal((await call('open')).account, '');
+});
+
+test('browse lists folders only', async () => {
+  const out = await dispatch({ action: 'browse', path: root });
+  assert.ok(out.dirs.some((d) => d.name === 'my project' && d.git));
+  assert.ok(!out.dirs.some((d) => d.name === 'gitconfig'));
+  await assert.rejects(dispatch({ action: 'browse', path: path.join(root, 'nope') }), /Cannot open/);
 });

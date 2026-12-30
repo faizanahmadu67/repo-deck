@@ -38,22 +38,20 @@ lerd plugin install https://github.com/faizanahmadu67/repo-deck.git
 
 Reload the dashboard. **RepoDeck** appears on the rail, and every site gets a **Git** tab.
 
-For the GitHub features, sign in once with the [GitHub CLI](https://cli.github.com):
-
-```bash
-gh auth login
-```
+For the GitHub features, install the [GitHub CLI](https://cli.github.com) (2.40 or newer), then add your account with **Accounts** inside RepoDeck.
 
 ## Features
 
 | Area | What you can do |
 |---|---|
 | **All projects** | Branch, changes, ahead / behind and last commit for every site and worktree. Filter them, fetch all, pull the clean ones |
-| **Changes** | Commit whole files or single hunks, amend, undo, discard, ignore, stash, resolve conflicts |
-| **History** | Search, view diffs, branch, tag, cherry-pick, revert, check out, reset |
+| **Changes** | Commit whole files, blocks or single lines, amend, undo, discard, ignore, stash, resolve conflicts |
+| **Diffs** | Unified or split, changed words highlighted, hide whitespace, before and after for images |
+| **History** | Search, files per commit, branch, tag, cherry-pick, revert, check out, reset |
 | **Branches** | Create, switch, rename, delete, compare, merge, squash merge, rebase |
 | **Remotes** | Initialise, clone, add a folder, connect a remote, fetch, pull, push, force push with lease |
-| **GitHub** | Publish a repository, list, create and check out pull requests, see issues and Actions runs |
+| **GitHub** | Clone from your repository list, publish, list, create and check out pull requests, see issues and Actions runs |
+| **Accounts** | Sign in to several GitHub accounts, set the default, or give a project its own |
 
 The page follows your Lerd theme, light or dark.
 
@@ -67,9 +65,13 @@ The page follows your Lerd theme, light or dark.
 
 ![History](docs/history.png)
 
-**Branches and tags**
+**Branches**
 
 ![Branches](docs/branches.png)
+
+**Clone from your GitHub repositories**
+
+![Clone a repository](docs/clone.png)
 
 **Git tab on a site, light theme**
 
@@ -89,15 +91,16 @@ The page follows your Lerd theme, light or dark.
 
 ## Privacy and permissions
 
-- **Reads** the site list from Lerd's API, and the git data of those projects and the folders you add.
-- **Changes** only those projects, and only when you press a button. `git init` also writes a starter `.gitignore` if there is none. Clone writes to the folder you choose. Saving in the Git identity dialog sets `user.name` and `user.email` in your global git config, or in the project's own config if you tick "Only for this project".
+- **Reads** the site list from Lerd's API, and the git data of those projects and the folders you add. The folder chooser lists folder names on your computer, not file contents.
+- **Changes** only those projects, and only when you press a button. `git init` also writes a starter `.gitignore` if there is none. Clone writes to the folder you choose. Saving in the Git identity dialog sets `user.name` and `user.email` in your global git config, or in the project's own config if you tick "Only for this project". Choosing an account for a project writes `repodeck.account` in that project's git config.
+- **Accounts** are handled by `gh`. Adding one uses GitHub's one-time code: you authorise in your own browser, and `gh` stores the token. **Make default** and **Sign out** change `gh` for your terminal too. For a project with its own account, RepoDeck asks `gh` for that account's token and hands it only to `gh` or `git` for github.com. It never stores a token or shows it in the page.
 - **Stores** the list of folders you added in the plugin's data folder.
-- **Sends** data over the network only when you press fetch, pull, push, clone, publish, open the GitHub tab or open the Git identity dialog (which asks `gh` who is signed in). It goes to your git remote, or to GitHub through `gh`, using your own credentials. RepoDeck never reads or stores your keys or tokens.
+- **Sends** data over the network only when you press fetch, pull, push, clone or publish, or open the GitHub tab, the clone window or Accounts. It goes to your git remote, or to GitHub through `gh`.
 - No analytics, no third party assets, no npm dependencies.
 
 ## Not included yet
 
-Line by line staging, interactive rebase, image diffs and pull request review.
+Interactive rebase, pull request review, syntax colouring and GitHub Enterprise.
 
 ## Development
 
