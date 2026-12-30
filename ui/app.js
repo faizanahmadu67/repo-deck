@@ -16,9 +16,11 @@
       el.append(...kids);
       return el;
     };
-    return svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round' },
-      svg('path', { d: 'M7 7v10M17 9.5c0 4.5-10 3.5-10 7.5' }),
-      ...[[7, 5], [7, 19], [17, 7]].map(([cx, cy]) => svg('circle', { cx, cy, r: '2.2' })));
+    return svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+      svg('path', { d: 'M7.5 2.8h9' }),
+      svg('rect', { x: '3.5', y: '6.2', width: '17', height: '15', rx: '3.5' }),
+      svg('path', { d: 'M9 12.6v2.8M15 12.6c0 2.4-6 .6-6 2.8' }),
+      ...[[9, 11], [9, 17], [15, 11]].map(([cx, cy]) => svg('circle', { cx, cy, r: '1.5' })));
   }
 
   function h(tag, props = {}, ...kids) {
