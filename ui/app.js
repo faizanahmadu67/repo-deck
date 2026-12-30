@@ -8,6 +8,19 @@
     draft: { summary: '', description: '', coauthors: '', amend: false } };
 
   // Everything on screen is built as DOM nodes, so names from git are never parsed as HTML.
+  // Inline so it takes the theme's accent; the sandboxed frame will not load it as a CSS mask.
+  function logo() {
+    const svg = (tag, attrs, ...kids) => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      el.append(...kids);
+      return el;
+    };
+    return svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round' },
+      svg('path', { d: 'M7 7v10M17 9.5c0 4.5-10 3.5-10 7.5' }),
+      ...[[7, 5], [7, 19], [17, 7]].map(([cx, cy]) => svg('circle', { cx, cy, r: '2.2' })));
+  }
+
   function h(tag, props = {}, ...kids) {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
@@ -252,7 +265,7 @@
       h('span', { class: 'name' }, p.name),
       p.changes ? pill(p.changes, 'wn') : null, p.ahead ? pill(`↑${p.ahead}`, 'ac') : null, p.behind ? pill(`↓${p.behind}`, 'ac') : null));
     return h('aside', {},
-      h('div', { class: 'brand', style: 'cursor:pointer', onclick: () => open('') }, h('i'), h('span', {}, 'RepoDeck')),
+      h('div', { class: 'brand', style: 'cursor:pointer', onclick: () => open('') }, logo(), h('span', {}, 'RepoDeck')),
       h('input', { placeholder: 'Search projects', value: S.filter, id: 'filter',
         oninput: (e) => { S.filter = e.target.value; render(); } }),
       h('div', { class: 'scroll' }, items),
