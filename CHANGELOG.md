@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2
+- Step by step instructions when the GitHub CLI is missing, also on the GitHub tab and on Publish.
+- Errors for a missing git or gh, no sign in, no network and an untrusted folder now say what to do.
+- Fixed: signing in failed on older GitHub CLI releases with "unknown flag: --skip-ssh-key".
+- A missing or old GitHub CLI is pointed out, with the command that installs or updates it.
+- Fixed: push and pull could fail to sign in on a machine that had only just added an account.
+- Asks for your git name and email when a commit fails because none are set.
+- Clearer message when GitHub refuses the sign in or an SSH key.
+- Windows (WSL): links and folders open in Windows.
+
 ## 0.2.1
 - The progress window is wider and keeps git's progress on one line.
 - Fixed: Add and the other menus inside the project and branch lists closed the list.

@@ -272,7 +272,7 @@ test('gh account list is read, and account names cannot carry shell text', () =>
   assert.deepEqual(github.parseAccounts(out), [{ name: 'one', active: false }, { name: 'two-2', active: true }]);
   assert.throws(() => github.gitAuth('a"; rm -rf ~; "'), /Invalid account/);
   assert.throws(() => github.accountName('--user'), /Invalid account/);
-  assert.equal(github.gitAuth('')?.length, 0);
+  assert.equal(github.gitAuth('').length, 2);
 });
 
 test('the chosen account stays in the repository and clears again', async () => {
@@ -300,4 +300,20 @@ test('a new folder is made where asked, and nowhere else', async () => {
   await assert.rejects(dispatch({ action: 'mkdir', parent: root, name: 'fresh' }), /already exists/);
   for (const name of ['', '..', 'a/b', '../x']) await assert.rejects(dispatch({ action: 'mkdir', parent: root, name }), /without slashes/);
   await assert.rejects(dispatch({ action: 'mkdir', parent: 'relative', name: 'x' }), /Choose where/);
+});
+
+test('gh versions are read, and old ones are told apart', () => {
+  const github = require('../lib/github');
+  const old = github.parseVersion('gh version 2.4.0+dfsg1 (2022-03-23 Ubuntu 2.4.0+dfsg1-2)\n');
+  assert.deepEqual(old, [2, 4, 0]);
+  assert.equal(github.atLeast(old, '2.40'), false);
+  assert.equal(github.atLeast(github.parseVersion('gh version 2.103.3 (2026-10-26)'), '2.40'), true);
+  assert.equal(github.gitAuth('')[1].includes('auth git-credential'), true);
+});
+
+test('common failures say what to do', () => {
+  const run = (PATH, body) => JSON.parse(spawnSync(process.execPath, [path.join(__dirname, '../bin/rpc')], { input: body, encoding: 'utf8', env: { ...process.env, PATH } }).stdout);
+  const empty = fs.mkdtempSync(path.join(root, 'nopath-'));
+  assert.match(run(empty, '{"action":"repos"}').error, /not installed\. Open Accounts/);
+  assert.match(run(empty, JSON.stringify({ action: 'open', project: dir })).error, /sudo apt install git/);
 });

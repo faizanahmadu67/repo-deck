@@ -7,7 +7,7 @@
   // Everything that belongs to the open project; cleared when another one is opened.
   const fresh = () => ({ data: null, file: '', diff: null, stash: null, off: new Set(), lines: {}, commits: [], commit: null,
     commitFile: '', commitText: null, search: '', compare: null, github: null, githubList: 'pulls', full: false, draft: freshDraft() });
-  const S = { list: [], id: '', tab: 'changes', only: 'all', split: false, ignoreSpace: false, ...fresh() };
+  const S = { list: [], ghTool: null, id: '', tab: 'changes', only: 'all', split: false, ignoreSpace: false, ...fresh() };
 
   /* ---------- talking to the plugin ---------- */
 
@@ -19,6 +19,7 @@
   }
 
   let busy = 0;
+  let lastError = '';
   async function guard(fn, done) {
     document.body.classList.toggle('busy', ++busy > 0);
     try {
@@ -26,6 +27,7 @@
       if (done) toast(done);
       return true;
     } catch (e) {
+      lastError = e.message;
       toast(e.message, true);
       return false;
     } finally {
@@ -82,6 +84,12 @@
     const id = S.id;
     return () => latest[key] === n && S.id === id;
   };
+
+  // Asked once, and again after the Accounts window, to offer setup help.
+  async function checkGh() {
+    S.ghTool = await rpc('ghTool', { project: undefined }).catch(() => null);
+    render();
+  }
 
   async function reload() {
     const current = ticket('reload');
@@ -227,6 +235,7 @@
   async function manageAccounts() {
     closePop();
     await window.github.accountsDialog({ rpc, project: S.data?.repo ? { name: S.data.project.name, account: S.data.account } : null });
+    checkGh();
     if (S.id) { S.github = null; await reload(); }
   }
   async function settings() {
@@ -240,6 +249,8 @@
     if (v) guard(() => rpc('saveIdentity', { name: v.name, email: v.email, project: v.local ? S.id : undefined }), 'Saved');
   }
   async function publish() {
+    await checkGh();
+    if (S.ghTool && !S.ghTool.installed) return manageAccounts();
     const v = await ask('Publish to GitHub', [
       { key: 'name', label: 'Repository name', value: S.data.project.name },
       { key: 'description', label: 'Description' },
@@ -298,6 +309,8 @@
     const lines = Object.fromEntries(Object.entries(S.lines).map(([f, p]) => [f, { pick: [...p.set], text: p.text }]));
     const ok = await guard(() => rpc('commit', { ...d, coauthors: d.coauthors.split('\n'), files: changedFiles(), lines }), d.amend ? 'Commit amended' : 'Committed');
     committing = false;
+    // A machine that never committed has no name yet: ask for it here.
+    if (!ok && /tell me who you are|empty ident|auto-detect email/i.test(lastError)) await settings();
     if (ok) Object.assign(S, { draft: freshDraft(), off: new Set(), lines: {} });
     await reload();
   }
@@ -471,7 +484,11 @@
         p.ahead ? pill(`↑${p.ahead}`) : null, p.behind ? pill(`↓${p.behind}`) : null,
         p.remote ? null : pill('no remote'), p.operation ? pill(`${p.operation} in progress`, 'bad') : null]),
       h('div', { class: 'muted small clip' }, p.last ? `${p.last.subject} · ${ago(p.last.when)}` : p.error || ' '));
-    return h('div', { class: 'right pad' },
+    const gh = S.ghTool;
+    const notice = gh && !(gh.installed && gh.multi) ? h('div', { class: 'notice' },
+      h('span', {}, gh.installed ? `GitHub CLI ${gh.version} is old. Update it to use several accounts.` : 'GitHub CLI is not installed, so GitHub features are off.'),
+      h('span', { class: 'grow' }), btn(gh.installed ? 'How to update' : 'How to install', manageAccounts, 'primary')) : null;
+    return h('div', { class: 'right pad' }, notice,
       h('div', { class: 'stats' }, Object.entries(names).map(([k, v]) => btn(`${v} ${groups[k].length}`, () => { S.only = k; render(); }, `chip ${S.only === k ? 'on' : ''}`))),
       S.list.length ? h('div', { class: 'cards' }, groups[S.only].map(card))
         : h('div', { class: 'empty' }, h('strong', {}, 'No projects yet'), h('span', { class: 'muted' }, 'Link a site in Lerd, or add a folder here.'), btn('Add folder', addProject, 'primary')));
@@ -713,6 +730,14 @@
   function githubMain() {
     const g = S.github;
     if (!g) return [h('div', { class: 'viewer' }, h('div', { class: 'empty muted' }, 'Asking GitHub…'))];
+    if (S.ghTool && !S.ghTool.installed) {
+      return [h('div', { class: 'viewer' }, h('div', { class: 'guide' }, window.github.setup(rpc, S.ghTool, async () => {
+        await checkGh();
+        if (!S.ghTool?.installed) return toast('Still not found. Run the command, then check again.', true);
+        S.github = null;
+        setTab('github');
+      })))];
+    }
     if (g.error) {
       return [h('div', { class: 'viewer' }, h('div', { class: 'empty' }, h('strong', {}, 'GitHub is not available for this repository'),
         h('pre', { class: 'muted message' }, g.error), h('span', { class: 'muted small' }, 'This tab uses the gh CLI.'), btn('GitHub accounts', manageAccounts, 'primary')))];
@@ -843,6 +868,7 @@
       });
     }
     await reload();
+    checkGh();
   }
   start();
 })();

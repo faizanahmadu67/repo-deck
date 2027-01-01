@@ -7,6 +7,40 @@ window.github = (() => {
   const head = (title, close) => h('div', { class: 'modal-head' }, h('strong', {}, title), btn('✕', close, 'ghost', { title: 'Close' }));
   const list = (rpc) => rpc('accounts', { project: undefined });
   const DEVICE = 'https://github.com/login/device';
+  // The plugin cannot install anything itself (it never asks for root or downloads
+  // code), so it shows what to run.
+  const COMMANDS = {
+    linux: ['(type -p wget >/dev/null || (sudo apt update && sudo apt install wget -y)) \\',
+      '&& sudo mkdir -p -m 755 /etc/apt/keyrings \\',
+      '&& out=$(mktemp) && wget -nv -O$out https://cli.github.com/packages/githubcli-archive-keyring.gpg \\',
+      '&& cat $out | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null \\',
+      '&& sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \\',
+      '&& sudo mkdir -p -m 755 /etc/apt/sources.list.d \\',
+      '&& echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null \\',
+      '&& sudo apt update \\',
+      '&& sudo apt install gh -y'].join('\n'),
+    mac: 'brew install gh || brew upgrade gh',
+  };
+  const DOCS = 'https://github.com/cli/cli#installation';
+
+  function setup(rpc, data, again) {
+    const mac = /Mac/.test(navigator.platform) && !/Win/.test(navigator.userAgent);
+    const command = mac ? COMMANDS.mac : COMMANDS.linux;
+    const step = (n, title, ...more) => h('li', {}, h('div', {}, title), more);
+    return h('div', { class: 'setup' },
+      h('strong', {}, data.installed ? `Please update the GitHub CLI yourself (you have ${data.version})` : 'Please install the GitHub CLI (gh) yourself'),
+      h('div', { class: 'muted small' }, data.installed
+        ? `Signing in works, but several accounts need ${data.minimum} or newer. RepoDeck cannot update it for you.`
+        : 'Cloning from your list, pull requests and accounts need it. RepoDeck cannot install it for you. Commit, branches and history work without it.'),
+      h('ol', {},
+        step(1, mac ? 'Open Terminal.' : 'Open a terminal. On Windows, open Ubuntu (WSL), not PowerShell.'),
+        step(2, 'Copy this command, paste it in the terminal and press Enter. Type your password if it asks.',
+          h('pre', { class: 'command lerd-mono' }, command),
+          btn('Copy command', () => copy(command), 'primary')),
+        step(3, 'Come back here and press Check again.', h('div', { class: 'tools' }, btn('Check again', again),
+          btn('Other systems', () => rpc('openWeb', { url: DOCS, project: undefined }).catch(() => copy(DOCS)))))));
+  }
+
   const loading = (text) => h('div', { class: 'pad muted' }, text);
 
   // Resolves with { url, parent, name, account }, or null.
@@ -55,7 +89,7 @@ window.github = (() => {
       async function loadAccounts() {
         try {
           const data = await list(rpc);
-          if (!data.installed) return repoBox.replaceChildren(loading('GitHub CLI (gh) is not installed. Install it, or use the URL tab.'));
+          if (!data.installed) return repoBox.replaceChildren(setup(rpc, data, loadAccounts));
           if (!data.accounts.length) {
             return repoBox.replaceChildren(h('div', { class: 'empty' }, h('span', { class: 'muted' }, 'Sign in to see your repositories.'),
               btn('Add GitHub account', async () => { close(null); await manage(); }, 'primary')));
@@ -107,27 +141,29 @@ window.github = (() => {
         body.replaceChildren(loading('Checking accounts…'));
         let data;
         try { data = await list(rpc); } catch (e) { return body.replaceChildren(loading(e.message)); }
-        if (!data.installed) return body.replaceChildren(loading('GitHub CLI (gh) is not installed. Install it from cli.github.com, then open this again.'));
+        if (!data.installed) return body.replaceChildren(setup(rpc, data, show));
         const run = async (action, args, done) => {
           try { await rpc(action, args); if (done) toast(done); } catch (e) { toast(e.message, true); }
           show();
         };
         const use = (name) => run('setAccount', { name }, name ? `${project.name} now uses ${name}` : `${project.name} follows the default account`).then(() => { chosen = name; show(); });
+        const multi = data.multi;
         const row = (a) => h('div', { class: 'account' }, avatar(a.name), h('strong', {}, a.name),
           a.active ? pill('default', 'ok') : null, chosen === a.name ? pill('this project', 'ac') : null, h('span', { class: 'grow' }),
-          project && chosen !== a.name ? btn('Use for this project', () => use(a.name)) : null,
-          project && chosen === a.name ? btn('Stop using here', () => use('')) : null,
-          a.active ? null : btn('Make default', () => run('useAccount', { name: a.name, project: undefined }, `${a.name} is now the default`)),
+          multi && project && chosen !== a.name ? btn('Use for this project', () => use(a.name)) : null,
+          multi && project && chosen === a.name ? btn('Stop using here', () => use('')) : null,
+          a.active || !multi ? null : btn('Make default', () => run('useAccount', { name: a.name, project: undefined }, `${a.name} is now the default`)),
           btn('Sign out', async () => {
             close();
             if (await sure(`Sign out ${a.name}?`, 'This signs the account out of the gh CLI, in your terminal too.', 'Sign out')) {
               try { await rpc('logout', { name: a.name, project: undefined }); toast('Signed out'); } catch (e) { toast(e.message, true); }
             }
           }, 'danger'));
-        body.replaceChildren(
+        body.replaceChildren(...[
           h('div', { class: 'accounts' }, data.accounts.length ? data.accounts.map(row) : h('div', { class: 'muted' }, 'No GitHub account is signed in yet.')),
-          h('div', { class: 'muted small' }, 'The default account is the one your terminal uses too. "Use for this project" affects only this repository in RepoDeck, for https remotes and GitHub actions.'),
-          h('div', {}, btn('+ Add GitHub account', signIn, 'primary')));
+          !multi ? null : h('div', { class: 'muted small' }, 'The default account is the one your terminal uses too. "Use for this project" affects only this repository in RepoDeck, for https remotes and GitHub actions.'),
+          multi || !data.accounts.length ? h('div', {}, btn(data.accounts.length ? '+ Add GitHub account' : 'Sign in to GitHub', signIn, 'primary')) : null,
+          multi ? null : setup(rpc, data, show)].filter(Boolean));
       }
 
       async function signIn() {
@@ -181,5 +217,5 @@ window.github = (() => {
     });
   }
 
-  return { cloneDialog, accountsDialog };
+  return { cloneDialog, accountsDialog, setup };
 })();
