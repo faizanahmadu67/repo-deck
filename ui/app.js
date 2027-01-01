@@ -1,13 +1,13 @@
 'use strict';
 (() => {
-  const { h, btn, pill, icon, badge, fileLabel, ago, avatar, toast, copy, ask, sure, progress, dropdown, menu, closePop, closeTop, isOpen } = window.ui;
+  const { h, btn, pill, icon, badge, fileLabel, ago, avatar, toast, copy, ask, sure, progress, dropdown, menu, closePop, closeTop, isOpen, chooseApp } = window.ui;
   const app = document.getElementById('app');
   const siteMode = document.body.dataset.mode === 'site';
   const freshDraft = () => ({ summary: '', description: '', coauthors: '', showCoauthors: false, amend: false });
   // Everything that belongs to the open project; cleared when another one is opened.
   const fresh = () => ({ data: null, file: '', diff: null, stash: null, off: new Set(), lines: {}, commits: [], commit: null,
     commitFile: '', commitText: null, search: '', compare: null, github: null, githubList: 'pulls', full: false, draft: freshDraft() });
-  const S = { list: [], ghTool: null, id: '', tab: 'changes', only: 'all', split: false, ignoreSpace: false, ...fresh() };
+  const S = { list: [], ghTool: null, id: '', peek: null, find: '', tab: 'changes', only: 'all', split: false, ignoreSpace: false, ...fresh() };
 
   /* ---------- talking to the plugin ---------- */
 
@@ -104,6 +104,7 @@
       if (data.repo) await loadTab();
     });
     render();
+    await home.refresh();
   }
 
   async function loadTab() {
@@ -164,8 +165,15 @@
 
   async function open(id) {
     closePop();
-    Object.assign(S, { id }, fresh());
+    Object.assign(S, { id, peek: null }, fresh());
     if (!id) S.tab = 'changes';
+    render();
+    await reload();
+  }
+  // Straight to one file or commit of a project.
+  async function openAt(id, tab, pick) {
+    closePop();
+    Object.assign(S, { id, tab, peek: null }, fresh(), pick);
     render();
     await reload();
   }
@@ -327,7 +335,21 @@
     const what = files.length === 1 ? files[0] : `all ${files.length} changed files`;
     if (await sure(`Discard changes to ${what}?`, 'This cannot be undone.', 'Discard')) act('discard', { files }, 'Discarded');
   }
-  const openEditor = () => guard(() => rpc('openEditor'));
+  // Opens in the default application; asks which when there is none yet.
+  async function openEditor(project = S.id, choose = false) {
+    closePop();
+    let res = { choose: true };
+    if (!choose && !await guard(async () => { res = await rpc('openEditor', { project }); })) return;
+    if (!res.choose) return;
+    let found;
+    if (!await guard(async () => { found = await rpc('editors', { project: undefined }); })) return;
+    const v = await chooseApp(found);
+    if (v) guard(() => rpc('openEditor', { project, app: v.id, remember: v.remember }));
+  }
+  const editorMenu = (e, project = S.id) => {
+    e.preventDefault();
+    menu(e, [['Open with…', () => openEditor(project, true)], ['Forget the default', () => guard(() => rpc('setEditor', { app: '', project: undefined }), 'The list will be shown next time')]]);
+  };
   const openWeb = (url) => guard(() => rpc('openWeb', { url }));
   const webUrl = () => S.data?.remotes?.find((r) => r.web)?.web;
 
@@ -436,7 +458,7 @@
       '-', ['Change remote URL…', addRemote],
     ] : [['Publish to GitHub…', publish], ['Connect an existing remote…', addRemote]];
     return h('div', { class: 'joined' },
-      tool('sync', glyph, sub, label, run, { noCaret: true, id: 'sync', disabled: st.unborn }),
+      tool(`sync ${glyph === 'sync' ? '' : 'hot'}`, glyph, sub, label, run, { noCaret: true, id: 'sync', disabled: st.unborn }),
       btn(icon('caret'), (e) => menu(e, more), 'tool arrow', { title: 'More remote actions' }));
   }
 
@@ -456,14 +478,8 @@
       const web = webUrl();
       bar.push(btn([icon('person'), d.account ? h('span', { class: 'who' }, d.account) : null], manageAccounts, 'ghost', { title: 'GitHub accounts', id: 'accounts' }),
         btn(icon('folder'), () => guard(() => rpc('reveal')), 'ghost', { title: 'Show in file manager' }),
-        btn(icon('code'), openEditor, 'ghost', { title: 'Open in editor' }),
+        btn(icon('code'), () => openEditor(), 'ghost', { title: 'Open in editor (right click to choose another)', oncontextmenu: editorMenu }),
         web ? btn(icon('external'), () => openWeb(web), 'ghost', { title: 'View on GitHub' }) : null);
-    }
-    if (!S.id) {
-      const repos = S.list.filter((p) => p.repo);
-      bar.push(btn('Clone', cloneProject), btn('Add folder', addProject), btn([icon('person'), 'Accounts'], manageAccounts, '', { id: 'accounts' }),
-        btn('Fetch all', () => bulk('fetch', repos.filter((p) => p.remote), 'Fetched')),
-        btn('Pull clean', () => bulk('pull', repos.filter((p) => p.behind && !p.changes), 'Pulled'), 'primary', { title: 'Pulls projects that are behind and have no local changes' }));
     }
     bar.push(btn(icon('sync'), reload, 'ghost', { title: 'Refresh' }));
     return h('header', {}, bar);
@@ -471,28 +487,15 @@
 
   /* ---------- overview ---------- */
 
-  function overview() {
-    const repos = S.list.filter((p) => p.repo);
-    const groups = { all: S.list, changed: repos.filter((p) => p.changes), push: repos.filter((p) => p.ahead),
-      pull: repos.filter((p) => p.behind), nogit: S.list.filter((p) => !p.repo) };
-    const names = { all: 'All', changed: 'With changes', push: 'To push', pull: 'To pull', nogit: 'Without Git' };
-    const card = (p) => h('div', { class: 'card', tabIndex: 0, onclick: () => open(p.path), onkeydown: (e) => { if (e.key === 'Enter') open(p.path); } },
-      h('div', { class: 'tools' }, icon('repo'), h('strong', {}, p.name), h('span', { class: 'grow' }), p.lerd ? null : pill('local')),
-      h('div', { class: 'muted small clip', title: p.path }, p.domain || p.path),
-      h('div', { class: 'tools' }, !p.repo ? pill('No Git', 'wn') : [pill(p.branch, 'ac'),
-        p.changes ? pill(`${p.changes} changed`, 'wn') : pill('clean', 'ok'),
-        p.ahead ? pill(`↑${p.ahead}`) : null, p.behind ? pill(`↓${p.behind}`) : null,
-        p.remote ? null : pill('no remote'), p.operation ? pill(`${p.operation} in progress`, 'bad') : null]),
-      h('div', { class: 'muted small clip' }, p.last ? `${p.last.subject} · ${ago(p.last.when)}` : p.error || ' '));
+  function ghNotice() {
     const gh = S.ghTool;
-    const notice = gh && !(gh.installed && gh.multi) ? h('div', { class: 'notice' },
+    return gh && !(gh.installed && gh.multi) ? h('div', { class: 'notice' },
       h('span', {}, gh.installed ? `GitHub CLI ${gh.version} is old. Update it to use several accounts.` : 'GitHub CLI is not installed, so GitHub features are off.'),
       h('span', { class: 'grow' }), btn(gh.installed ? 'How to update' : 'How to install', manageAccounts, 'primary')) : null;
-    return h('div', { class: 'right pad' }, notice,
-      h('div', { class: 'stats' }, Object.entries(names).map(([k, v]) => btn(`${v} ${groups[k].length}`, () => { S.only = k; render(); }, `chip ${S.only === k ? 'on' : ''}`))),
-      S.list.length ? h('div', { class: 'cards' }, groups[S.only].map(card))
-        : h('div', { class: 'empty' }, h('strong', {}, 'No projects yet'), h('span', { class: 'muted' }, 'Link a site in Lerd, or add a folder here.'), btn('Add folder', addProject, 'primary')));
   }
+
+  const home = window.homeView({ S, rpc, guard, render: () => render(), slow, reload, open, openAt, settings, manageAccounts,
+    clone: cloneProject, add: addProject, bulk, openEditor: (id) => openEditor(id), editorMenu, needsIdentity: () => /tell me who you are|empty ident|auto-detect email/i.test(lastError) });
 
   /* ---------- diff pane ---------- */
 
@@ -569,7 +572,8 @@
       S.data.remotes.length && st.ahead ? suggest(`Push ${st.ahead} ${st.ahead === 1 ? 'commit' : 'commits'}`, 'Send your work to the remote.', 'Push', () => act('push', {}, 'Pushed'), 'primary') : null,
       st.behind ? suggest(`Pull ${st.behind} ${st.behind === 1 ? 'commit' : 'commits'}`, 'The remote has newer work.', 'Pull', () => act('pull', {}, 'Pulled'), 'primary') : null,
       suggest('Show the files', S.data.project.path, 'Open folder', () => guard(() => rpc('reveal'))),
-      suggest('Open the project in your editor', 'Uses the editor Lerd is set up with.', 'Open', openEditor),
+      suggest('Open the project in your editor', 'Asks which application the first time.', 'Open', () => openEditor()),
+      suggest('Open with another application', 'Pick from what is installed, or change the default.', 'Choose', () => openEditor(S.id, true)),
       web ? suggest('View the repository on GitHub', web, 'View', () => openWeb(web)) : null,
       st.unborn ? null : suggest('Look back at earlier work', 'Browse every commit on this branch.', 'History', () => setTab('history'))));
   }
@@ -582,7 +586,7 @@
       f.status === 'U' ? null : ['Discard changes…', () => discardFiles([f.path]), true],
       f.status === '?' ? ['Add to .gitignore', () => act('ignore', { file: f.path }, 'Added to .gitignore')] : null,
       f.status === '?' && folder ? [`Ignore the ${folder}/ folder`, () => act('ignore', { file: `${folder}/` }, 'Added to .gitignore')] : null,
-      '-', ['Copy file path', () => copy(`${S.id}/${f.path}`)], ['Copy relative path', () => copy(f.path)], ['Open project in editor', openEditor]]);
+      '-', ['Copy file path', () => copy(`${S.id}/${f.path}`)], ['Copy relative path', () => copy(f.path)], ['Open project in editor', () => openEditor()]]);
   }
 
   function commitBox() {
@@ -591,8 +595,8 @@
     const picked = changedFiles().length;
     const ready = () => !!d.summary.trim() && (picked > 0 || d.amend || !!st.operation);
     const label = d.amend ? 'Amend last commit'
-      : ['Commit ', picked ? `${picked} ${picked === 1 ? 'file' : 'files'} ` : '', 'to ', h('b', {}, st.detached ? 'detached HEAD' : st.branch)];
-    const button = btn(label, doCommit, 'primary wide', { id: 'commit', disabled: !ready() });
+      : h('span', { class: 'clip' }, 'Commit ', picked ? `${picked} ${picked === 1 ? 'file' : 'files'} ` : '', 'to ', h('b', {}, st.detached ? 'detached HEAD' : st.branch));
+    const button = btn(label, doCommit, 'primary wide', { id: 'commit', disabled: !ready(), title: d.amend ? '' : `Commit to ${st.branch}` });
     const count = h('span', { class: `limit ${d.summary.length > 72 ? 'over' : ''}`, title: 'Git shows summaries best under 72 characters' }, d.summary.length > 50 ? String(d.summary.length) : '');
     const field = (tag, key, placeholder) => h(tag, { placeholder, value: d[key], id: `c-${key}`, oninput: (e) => {
       d[key] = e.target.value;
@@ -635,7 +639,7 @@
       checked: files.length > 0 && picked === files.length && !partial, indeterminate: picked > 0 && (picked < files.length || partial),
       onclick: (e) => { S.off = new Set(e.target.checked ? [] : files.map((f) => f.path)); S.lines = {}; render(); } });
     const rows = files.map((f) => h('div', { class: `row ${!S.stash && f.path === S.file ? 'on' : ''}`, onclick: () => pickFile(f.path), oncontextmenu: (e) => fileMenu(e, f) },
-      h('input', { type: 'checkbox', checked: !S.off.has(f.path), indeterminate: !!S.lines[f.path], disabled: !!st.operation,
+      h('input', { type: 'checkbox', checked: !S.off.has(f.path), indeterminate: !!S.lines[f.path], disabled: !!st.operation, 'aria-label': `Include ${f.path}`,
         onclick: (e) => { e.stopPropagation(); e.target.checked ? S.off.delete(f.path) : S.off.add(f.path); delete S.lines[f.path]; render(); } }),
       fileLabel(f.path), btn(icon('more'), (e) => fileMenu(e, f), 'ghost hover', { title: 'File actions' }), badge(f.status)));
     const headMenu = (e) => menu(e, files.length ? [['Stash all changes', () => act('stash', {}, 'Changes stashed')], '-', ['Discard all changes…', () => discardFiles(files.map((f) => f.path)), true]] : []);
@@ -786,7 +790,7 @@
         h('span', { class: 'grow' }), btn('Continue', () => act('continue', {}, 'Done'), 'primary', { disabled: conflicts }), btn('Abort', () => act('abort', {}, 'Aborted'), 'danger')) : null,
       h('div', { class: 'split' },
         h('div', { class: 'left' },
-          h('nav', {}, tabs.map(([k, label, n]) => btn([label, n ? h('span', { class: 'count' }, n) : null], () => setTab(k), S.tab === k ? 'on' : '', { id: `tab-${k}` }))),
+          h('nav', {}, tabs.map(([k, label, n]) => btn([label, n ? h('span', { class: 'count' }, n) : null], () => setTab(k), S.tab === k ? 'on' : '', { id: `tab-${k}`, 'aria-current': S.tab === k ? 'page' : 'false' }))),
           side()),
         h('div', { class: 'right' }, main()))];
   }
@@ -808,15 +812,21 @@
     if (pressed) return;
     const active = document.activeElement;
     const id = active?.id;
+    const FOCUS = 'button, input, textarea, select, [tabindex]';
+    const at = !id && app.contains(active) ? [...app.querySelectorAll(FOCUS)].indexOf(active) : -1;
     const caret = active && 'selectionStart' in active ? active.selectionStart : null;
     const key = (e) => e.id || e.className;
-    const scrolls = [...app.querySelectorAll('.scroll, .viewer, .right.pad')].map((e) => [key(e), e.scrollTop, e.scrollLeft]);
-    app.replaceChildren(...[toolbar(), S.id ? projectView() : overview()].flat().filter(Boolean));
-    app.querySelectorAll('.scroll, .viewer, .right.pad').forEach((e, i) => {
+    const scrolls = [...app.querySelectorAll('.scroll, .viewer, .split')].map((e) => [key(e), e.scrollTop, e.scrollLeft]);
+    const page = (S.id ? [toolbar(), projectView()] : home.overview(ghNotice())).flat().filter(Boolean);
+    app.replaceChildren(...[siteMode ? null : home.sidebar(), h('main', { class: 'page' }, page)].filter(Boolean));
+    app.classList.toggle('in-project', !!S.id);
+    app.querySelectorAll('.scroll, .viewer, .split').forEach((e, i) => {
       if (scrolls[i]?.[0] !== key(e)) return;
       e.scrollTop = scrolls[i][1];
       e.scrollLeft = scrolls[i][2];
     });
+    home.trap();
+    if (at >= 0) app.querySelectorAll(FOCUS)[at]?.focus({ preventScroll: true });
     if (id) {
       const el = document.getElementById(id);
       el?.focus();
@@ -841,7 +851,11 @@
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') return closeTop();
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.row[tabindex], .item')) {
+      e.preventDefault();
+      return e.target.click();
+    }
+    if (e.key === 'Escape') return !isOpen() && S.peek && !S.id ? home.dismiss() : closeTop();
     if (isOpen()) return;
     if (e.altKey && e.key === 'ArrowLeft' && S.id && !siteMode) { e.preventDefault(); return open(''); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && S.tab === 'changes' && S.id) document.getElementById('commit')?.click();

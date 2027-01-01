@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+New look
+- Sidebar with filters and projects, projects grouped into "Needs attention" and "Up to date", and recent activity.
+- Click a project for a side panel with Changes and History tabs, and commit, push or pull from it.
+- Bigger buttons in your theme's accent colour.
+
+Open in editor
+- Choose from the applications installed on your computer (Linux, macOS, Windows under WSL) and set a default.
+
+Fixed
+- Long file paths hid the file name.
+- The full view did not fit narrow windows.
+- A long branch name cut off the commit button.
+- Rows, menus and the panel now work from the keyboard.
+- Status colours are easier to read in the light theme.
+
 ## 0.2.2
 - Step by step instructions when the GitHub CLI is missing, also on the GitHub tab and on Publish.
 - Errors for a missing git or gh, no sign in, no network and an untrusted folder now say what to do.

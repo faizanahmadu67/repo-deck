@@ -44,7 +44,9 @@ For the GitHub features, install the [GitHub CLI](https://cli.github.com), then 
 
 | Area | What you can do |
 |---|---|
-| **All projects** | Branch, changes, ahead / behind and last commit for every site and worktree. Filter them, fetch all, pull the clean ones |
+| **Overview** | Sidebar with filters, projects grouped by what needs attention, recent activity, search, fetch all, pull the clean ones |
+| **Side panel** | Click a project for its changes and history without leaving the overview. Commit, push and pull from there |
+| **Open in editor** | Pick any installed application and make it the default |
 | **Changes** | Commit whole files, blocks or single lines, amend, undo, discard, ignore, stash, resolve conflicts |
 | **Diffs** | Unified or split, changed words highlighted, hide whitespace, before and after for images |
 | **History** | Search, files per commit, branch, tag, cherry-pick, revert, check out, reset |
@@ -53,13 +55,21 @@ For the GitHub features, install the [GitHub CLI](https://cli.github.com), then 
 | **GitHub** | Clone from your repository list, publish, list, create and check out pull requests, see issues and Actions runs |
 | **Accounts** | Sign in to several GitHub accounts, set the default, or give a project its own |
 
-The page follows your Lerd theme, light or dark.
+The page follows your Lerd theme, light or dark, works from a phone-narrow window to a wide monitor, and can be used from the keyboard.
 
 ## Screenshots
 
 **Every project on one screen**
 
-![All projects](docs/overview.png)
+![Overview with projects that need attention](docs/overview.png)
+
+**Changes and history in a side panel**
+
+![Side panel with changes and a commit box](docs/panel.png)
+
+**Changes with line picking**
+
+![Changed files and a diff](docs/changes.png)
 
 **History with per-commit actions**
 
@@ -95,7 +105,8 @@ The page follows your Lerd theme, light or dark.
 - **Changes** only those projects, and only when you press a button. `git init` also writes a starter `.gitignore` if there is none. Clone writes to the folder you choose, and the folder chooser can create a new one. Saving in the Git identity dialog sets `user.name` and `user.email` in your global git config, or in the project's own config if you tick "Only for this project". Choosing an account for a project writes `repodeck.account` in that project's git config.
 - **Accounts** are handled by `gh`. Adding one uses GitHub's one-time code: you authorise in your own browser, and `gh` stores the token. **Make default** and **Sign out** change `gh` for your terminal too. For a project with its own account, RepoDeck asks `gh` for that account's token and hands it only to `gh` or `git` for github.com. It never stores a token or shows it in the page.
 - **Signing in to git:** for https GitHub remotes RepoDeck offers `gh` to git as a fallback credential helper, for that one command only. Your git config is not changed.
-- **Stores** the list of folders you added in the plugin's data folder.
+- **Open in editor** lists the applications installed on your computer (desktop entries on Linux, the Applications folders on macOS, the Start menu on Windows under WSL) and starts only the one you pick. On Windows it asks PowerShell where a shortcut points.
+- **Stores** the list of folders you added, and your default application, in the plugin's data folder.
 - **Sends** data over the network only when you press fetch, pull, push, clone or publish, or open the GitHub tab, the clone window or Accounts. It goes to your git remote, or to GitHub through `gh`.
 - No analytics, no third party assets, no npm dependencies.
 

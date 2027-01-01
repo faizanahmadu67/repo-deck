@@ -317,3 +317,29 @@ test('common failures say what to do', () => {
   assert.match(run(empty, '{"action":"repos"}').error, /not installed\. Open Accounts/);
   assert.match(run(empty, JSON.stringify({ action: 'open', project: dir })).error, /sudo apt install git/);
 });
+
+test('installed applications are listed per system, and given the folder', () => {
+  const editors = require('../lib/editors');
+  const base = fs.mkdtempSync(path.join(root, 'apps-'));
+  const put = (f, t = '') => { const p = path.join(base, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t); };
+  put('linux/code.desktop', '[Desktop Entry]\nType=Application\nName=Visual Studio Code\nExec="/usr/share/code/code" --new-window %F\n[Desktop Action x]\nExec=other\n');
+  put('linux/calc.desktop', '[Desktop Entry]\nType=Application\nName=Calculator\nExec=calc\n');
+  put('linux/hidden.desktop', '[Desktop Entry]\nType=Application\nName=Hidden\nExec=x\nNoDisplay=true\n');
+  const linux = editors.listLinux([path.join(base, 'linux')]);
+  assert.deepEqual(linux.map((a) => [a.name, a.editor]), [['Visual Studio Code', true], ['Calculator', false]]);
+  assert.deepEqual(editors.execArgs(linux[0].exec, '/p q'), ['/usr/share/code/code', '--new-window', '/p q']);
+  assert.deepEqual(editors.execArgs('env A="b c" app %%', '/x'), ['env', 'A=b c', 'app', '%', '/x']);
+
+  put('mac/PhpStorm.app/x');
+  put('mac/Utilities/Terminal.app/x');
+  assert.deepEqual(editors.listMac([path.join(base, 'mac')]).map((a) => a.name), ['PhpStorm', 'Terminal']);
+
+  put('win/JetBrains/PhpStorm 2026.lnk');
+  put('win/Git/Uninstall Git.lnk');
+  put('win/Paint.lnk');
+  assert.deepEqual(editors.listWindows([path.join(base, 'win')]).map((a) => a.name), ['PhpStorm 2026', 'Paint']);
+  const where = { distro: 'Ubuntu', folder: '/home/a/p', unc: '\\\\wsl.localhost\\Ubuntu\\home\\a\\p' };
+  assert.deepEqual(editors.windowsArgs('C:\\Program Files\\VS\\Code.exe', where), ['--remote', 'wsl+Ubuntu', '/home/a/p']);
+  assert.deepEqual(editors.windowsArgs('C:\\x\\phpstorm64.exe', where), [where.unc]);
+  assert.throws(() => editors.save('/bin/sh'), /no longer installed/);
+});

@@ -6,6 +6,15 @@ window.ui = (() => {
   const picker = document.getElementById('picker');
   const pop = document.getElementById('pop');
 
+  // A window is announced by its title.
+  for (const box of [dlg, picker]) {
+    const show = box.showModal.bind(box);
+    box.showModal = () => {
+      box.setAttribute('aria-label', box.querySelector('strong')?.textContent || 'RepoDeck');
+      show();
+    };
+  }
+
   function h(tag, props = {}, ...kids) {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
@@ -16,6 +25,9 @@ window.ui = (() => {
       else el.setAttribute(k, v);
     }
     el.append(...kids.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
+    // Clickable rows are reachable from the keyboard, and fields always have a name.
+    if (props?.onclick && tag === 'div' && /(^| )(row|item)( |$)/.test(el.className)) el.tabIndex = 0;
+    if (/^(input|textarea|select)$/.test(tag) && el.placeholder && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.placeholder);
     return el;
   }
   const btn = (label, onclick, cls, extra) => h('button', { type: 'button', class: cls, onclick, ...extra }, label);
@@ -60,7 +72,8 @@ window.ui = (() => {
 
   const fileLabel = (path) => {
     const cut = path.lastIndexOf('/') + 1;
-    return h('span', { class: 'path', title: path }, cut ? h('span', { class: 'dir' }, path.slice(0, cut)) : null, path.slice(cut));
+    // The folder gives up room first, so the file name stays readable.
+    return h('span', { class: 'path file-path', title: path }, cut ? h('span', { class: 'dir' }, path.slice(0, cut)) : null, h('span', { class: 'base' }, path.slice(cut)));
   };
 
   function ago(value) {
@@ -75,7 +88,7 @@ window.ui = (() => {
 
   const avatar = (name) => {
     const hue = [...String(name)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
-    return h('span', { class: 'avatar', style: `background:hsl(${hue} 45% 45%)`, title: name }, String(name).trim().slice(0, 1).toUpperCase() || '?');
+    return h('span', { class: 'avatar', style: `background:hsl(${hue} 50% 30%)`, title: name }, String(name).trim().slice(0, 1).toUpperCase() || '?');
   };
 
   function toast(text, err) {
@@ -252,7 +265,10 @@ window.ui = (() => {
   let opened = '';
   const layers = [];
   function closeTop() {
-    layers.pop()?.forEach((el) => el.remove());
+    const layer = layers.pop();
+    layer?.forEach((el) => el.remove());
+    // Back to whatever opened it, unless a redraw has replaced that.
+    if (layer?.[1].from?.isConnected) layer[1].from.focus();
     if (!layers.length) opened = '';
   }
   function closePop() {
@@ -263,6 +279,7 @@ window.ui = (() => {
       closePop();
       opened = key;
     }
+    panel.from = document.activeElement;
     const shade = h('div', { class: 'shade', onmousedown: closeTop, oncontextmenu: (e) => { e.preventDefault(); closeTop(); } });
     pop.append(shade, panel);
     layers.push([shade, panel]);
@@ -289,7 +306,48 @@ window.ui = (() => {
     // A second menu replaces the first; the panel below stays.
     if (layers.at(-1)?.[1].classList.contains('menu')) closeTop();
     show('menu', panel, box ? box.left : event.clientX, box ? box.bottom : event.clientY, inside);
+    panel.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const all = [...panel.querySelectorAll('button')];
+      all[(all.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
+    });
+    panel.querySelector('button')?.focus();
   }
 
-  return { h, btn, pill, icon, badge, fileLabel, ago, avatar, toast, copy, ask, sure, progress, folder, folderInput, dropdown, menu, closePop, closeTop, isOpen: () => opened !== '' || dlg.open || picker.open };
+  // The installed applications, like the system's "Open with" window.
+  // Resolves with { id, remember } or null.
+  function chooseApp({ apps, current }) {
+    closePop();
+    return new Promise((resolve) => {
+      let picked = current || (apps.find((a) => a.editor) || {}).id || 'lerd';
+      let term = '';
+      const remember = h('input', { type: 'checkbox', checked: true });
+      const box = h('div', { class: 'apps' });
+      const done = (value) => { dlg.onclose = null; dlg.close(); resolve(value); };
+      const row = (a) => h('button', { type: 'button', class: `app ${a.id === picked ? 'on' : ''}`,
+        onclick: () => { picked = a.id; fill(); }, ondblclick: () => done({ id: a.id, remember: remember.checked }) },
+      h('span', { class: 'app-mark' }, a.name.slice(0, 1).toUpperCase()), h('span', { class: 'grow clip' }, a.name),
+      a.id === current ? pill('default', 'ok') : null);
+      function fill() {
+        const hit = apps.filter((a) => a.name.toLowerCase().includes(term));
+        const group = (title, list) => (list.length ? [h('h3', {}, title), list.map(row)] : []);
+        const top = box.scrollTop;
+        box.replaceChildren(...[group('Code editors', hit.filter((a) => a.editor)), group('Other applications', hit.filter((a) => !a.editor)),
+          group('From Lerd', [{ id: 'lerd', name: 'Lerd’s editor' }].filter((a) => a.name.toLowerCase().includes(term)))].flat(Infinity));
+        box.scrollTop = top;
+      }
+      fill();
+      dlg.replaceChildren(h('div', { class: 'modal open-with' },
+        h('div', { class: 'modal-head' }, h('strong', {}, 'Open with'), btn('✕', () => done(null), 'ghost', { title: 'Close' })),
+        h('div', { class: 'modal-body' },
+          h('input', { placeholder: 'Search installed applications', oninput: (e) => { term = e.target.value.toLowerCase(); fill(); } }),
+          box, h('label', { class: 'check' }, remember, 'Make it the default')),
+        h('div', { class: 'modal-foot' }, btn('Cancel', () => done(null)), btn('Open', () => done({ id: picked, remember: remember.checked }), 'primary'))));
+      dlg.onclose = () => resolve(null);
+      dlg.showModal();
+    });
+  }
+
+  return { chooseApp, h, btn, pill, icon, badge, fileLabel, ago, avatar, toast, copy, ask, sure, progress, folder, folderInput, dropdown, menu, closePop, closeTop, isOpen: () => opened !== '' || dlg.open || picker.open };
 })();

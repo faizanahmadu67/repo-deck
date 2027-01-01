@@ -2,7 +2,10 @@
 
 Open **RepoDeck** on the rail to see every project, or the **Git** tab on a site.
 
-- **Switch project or branch:** the two drop-downs at the top left.
+- **Overview:** the sidebar filters by changes, to push and to pull. Projects that need attention come first.
+- **Side panel:** click a project for its Changes and History tabs, and commit, push or pull right there. Double-click it, or press Open project, for the full view. Escape closes the panel.
+- **Open in editor:** the `<>` button asks which installed application to use and can remember it. Right-click the button to pick another or forget the default.
+- **Switch project or branch:** in the full view, the two drop-downs at the top left.
 - **Sync:** the third button offers the next step: Fetch, Pull, Push or Publish. The arrow beside it has force push and pull with rebase.
 - **Commit:** tick files, or click and drag the line numbers to pick single lines, write a summary, press Commit or Ctrl+Enter.
 - **More actions:** right-click a file, a commit, a branch or a project.

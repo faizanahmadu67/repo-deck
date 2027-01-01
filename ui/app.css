@@ -1,7 +1,8 @@
 /* Layout only. Colours, fonts and controls come from Lerd's plugin stylesheet. */
 * { box-sizing: border-box; }
 body { margin: 0; padding: 0; font-size: 13px; }
-#app { height: 100vh; min-height: 420px; display: flex; flex-direction: column; overflow: hidden; }
+#app { height: 100vh; min-height: 420px; display: flex; overflow: hidden; }
+.page { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .grow { flex: 1; min-width: 0; }
 .muted { color: var(--lerd-text-muted); }
 .small { font-size: 11px; }
@@ -54,7 +55,6 @@ header > button:not(.tool) { align-self: center; margin-right: 8px; }
 .left { width: 300px; border-right: 1px solid var(--lerd-line); display: flex; flex-direction: column; min-height: 0; flex: none; }
 .files { width: 230px; border-right: 1px solid var(--lerd-line); display: flex; flex-direction: column; min-height: 0; flex: none; }
 .right { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
-.right.pad { display: block; overflow: auto; }
 .scroll { overflow: auto; min-height: 0; flex: 1; }
 .viewer { flex: 1; min-height: 0; overflow: auto; }
 .bar { display: flex; align-items: center; gap: 8px; padding: 5px 12px; min-height: 40px; border-bottom: 1px solid var(--lerd-line); flex: none; }
@@ -143,10 +143,6 @@ nav button.on { border-bottom-color: var(--lerd-accent); font-weight: 600; color
 .welcome p { margin: 0 0 8px; }
 .suggest { display: flex; align-items: center; gap: 12px; justify-content: space-between; border: 1px solid var(--lerd-line); background: var(--lerd-card); border-radius: 10px; padding: 12px 14px; }
 .suggest > div { min-width: 0; overflow-wrap: anywhere; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-.card { border: 1px solid var(--lerd-line); background: var(--lerd-card); border-radius: 12px; padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; cursor: pointer; align-content: start; }
-.card:hover { border-color: var(--lerd-accent); }
-.stats { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
 .chip { border-radius: 99px; }
 .chip.on { border-color: var(--lerd-accent); color: var(--lerd-accent); }
 .pill { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--lerd-line); white-space: nowrap; }
@@ -229,3 +225,145 @@ dialog:has(.step) { width: min(560px, calc(100vw - 32px)); max-width: none; }
 .guide { max-width: 640px; margin: 0 auto; padding: 16px; }
 dialog .modal-body { max-height: calc(100vh - 140px); overflow: auto; }
 dialog .modal-body .repos:has(.setup) { overflow: visible; flex: none; }
+
+/* Sidebar, overview and the project panel. */
+.rail { width: 220px; flex: none; display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 10px 8px; border-right: 1px solid var(--lerd-line); }
+button.nav { display: flex; align-items: center; justify-content: flex-start; gap: 9px; width: 100%; flex: none; height: 32px; padding: 0 8px; border: 0; background: none; text-align: left; }
+button.nav:hover:not(:disabled) { background: var(--lerd-surface-hover); }
+button.nav.on { background: color-mix(in srgb, var(--lerd-accent) 16%, transparent); }
+.rail-foot { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--lerd-line); flex: none; }
+.rail-foot button { display: flex; align-items: center; gap: 7px; }
+.mark { width: 34px; height: 34px; flex: none; border-radius: 9px; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: hsl(var(--hue) 70% 45%); background: hsl(var(--hue) 70% 50% / .16); }
+.dark .mark { color: hsl(var(--hue) 80% 70%); }
+.mark.sm { width: 20px; height: 20px; border-radius: 6px; font-size: 10px; }
+.big { font-size: 15px; display: block; }
+.home-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: none; padding: 10px 16px; border-bottom: 1px solid var(--lerd-line); }
+.home-head .grow { min-width: 150px; }
+.find { width: 240px; max-width: 100%; }
+.home { padding: 6px 16px 20px; }
+.home h3 { margin: 14px 0 8px; }
+.items { display: grid; gap: 8px; }
+.tiles { display: grid; gap: 8px; }
+.item { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; padding: 11px 13px; cursor: pointer; border: 1px solid var(--lerd-line); background: var(--lerd-card); border-radius: 12px; }
+.item:hover, .item.on { border-color: var(--lerd-accent); }
+.item > .grow { min-width: 140px; }
+.title { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
+button.sm { height: 24px; padding: 0 10px; font-size: 11px; }
+.side { width: 360px; flex: none; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 12px; border-left: 1px solid var(--lerd-line); }
+.side-head { display: flex; align-items: center; gap: 10px; flex: none; }
+.side h3 { margin: 16px 0 6px; }
+.side .scroll h3:first-child { margin-top: 0; }
+.side .row { padding: 4px 6px; border-radius: 7px; }
+.side .row.commit { border-radius: 0; padding: 7px 4px; }
+.list { display: flex; flex-direction: column; }
+.quick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 10px; }
+.quick textarea { resize: vertical; min-height: 48px; }
+.quick button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips { display: none; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.home-head button.narrow-only { display: none; }
+.home .notice { margin: 10px 0 0; }
+@media (max-width: 1200px) { .rail { width: 180px; } .side { width: 300px; } }
+@media (max-width: 999px) { .side { display: none; } }
+@media (max-width: 860px) { .rail { display: none; } .chips { display: flex; } .home-head button.narrow-only { display: inline-flex; } }
+.tiles { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.tiles .item { flex-wrap: nowrap; }
+.tiles .item > .grow { min-width: 0; }
+
+/* Open with. */
+.apps { flex: 1; min-height: 120px; overflow: auto; display: flex; flex-direction: column; border: 1px solid var(--lerd-line); border-radius: 8px; padding: 0 4px 4px; }
+button.app { display: flex; align-items: center; justify-content: flex-start; gap: 10px; flex: none; height: 36px; border: 0; background: none; text-align: left; }
+button.app:hover:not(:disabled) { background: var(--lerd-surface-hover); }
+button.app.on { background: color-mix(in srgb, var(--lerd-accent) 18%, transparent); }
+.app-mark { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border: 1px solid var(--lerd-line); border-radius: 6px; font-size: 11px; font-weight: 700; }
+
+/* Panels from the right: project details and "Open with". */
+.veil { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .72); backdrop-filter: blur(4px); animation: fade .22s ease-out both; }
+.drawer { position: fixed; z-index: 11; top: 0; right: 0; bottom: 0; width: clamp(400px, 36vw, 560px); max-width: 100vw; display: flex; flex-direction: column; gap: 9px; min-height: 0; padding: 12px 14px; background: var(--lerd-card); border-left: 1px solid var(--lerd-line); box-shadow: -18px 0 40px rgba(0, 0, 0, .45); animation: enter .22s ease-out both; }
+.drawer .side-head { gap: 6px; }
+.drawer .side-head .mark { margin-right: 4px; }
+.drawer .big { font-size: 14px; }
+.drawer nav button { height: 32px; }
+.drawer .row { padding: 2px 6px; min-height: 28px; border-radius: 6px; font-size: 12px; }
+.drawer .row.commit { border-radius: 0; padding: 6px 4px; }
+.drawer .quick { margin: 0; padding-top: 9px; border-top: 1px solid var(--lerd-line); flex: none; }
+.drawer .quick textarea { min-height: 44px; max-height: 20vh; }
+dialog:has(.open-with) { width: clamp(400px, 36vw, 560px); max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0 0 0 auto; border-radius: 0; animation: enter .22s ease-out both; }
+dialog:has(.open-with)::backdrop { background: rgba(0, 0, 0, .72); backdrop-filter: blur(4px); }
+.modal.open-with { height: 100%; display: flex; flex-direction: column; }
+.modal.open-with .modal-body { flex: 1; min-height: 0; max-height: none; display: flex; flex-direction: column; }
+@keyframes enter { from { transform: translateX(100%); } }
+@keyframes fade { from { opacity: 0; } }
+@media (max-width: 520px) { .drawer, dialog:has(.open-with) { width: 100vw; } }
+
+/* Buttons that are easy to find. Every colour is Lerd's accent, so they follow its theme. */
+button.outline { border: 1px solid color-mix(in srgb, var(--lerd-accent) 70%, transparent); background: color-mix(in srgb, var(--lerd-accent) 10%, transparent); color: var(--lerd-text); font-weight: 600; }
+button.outline:hover:not(:disabled) { border-color: var(--lerd-accent); background: color-mix(in srgb, var(--lerd-accent) 24%, transparent); }
+button.lg, button.outline { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; }
+button.lg { padding: 0 16px; font-size: 13px; font-weight: 600; }
+button.square { width: 32px; padding: 0; flex: none; }
+button.sm { height: 30px; padding: 0 16px; font-size: 12px; font-weight: 600; }
+.rail-foot button.outline { justify-content: flex-start; }
+.tool.sync.hot { background: color-mix(in srgb, var(--lerd-accent) 16%, transparent); box-shadow: inset 0 0 0 1px var(--lerd-accent); }
+
+/* Long names: the folder shortens before the file name does. */
+.file-path { display: flex; }
+.file-path .dir { flex: 0 1000 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; }
+.file-path .base { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+button.wide > .clip { display: block; max-width: 100%; }
+h1.big, h2.big { margin: 0; }
+
+/* Text that stays readable in light and dark: the theme's colours, pulled toward its text colour. */
+.muted, .tool small, .path .dir, .diff .no, .diff .meta { color: color-mix(in srgb, var(--lerd-text-muted) 82%, var(--lerd-text)); }
+.pill.ac { color: color-mix(in srgb, var(--lerd-accent) 60%, var(--lerd-text)); }
+.pill.wn, .st.mod, .warn { color: color-mix(in srgb, var(--lerd-warn) 58%, var(--lerd-text)); }
+.pill.ok, .st.add, .plus { color: color-mix(in srgb, var(--lerd-ok) 58%, var(--lerd-text)); }
+.pill.bad, .st.del, .minus, .bad { color: color-mix(in srgb, var(--lerd-bad) 65%, var(--lerd-text)); }
+.mark { color: hsl(var(--hue) 70% 22%); }
+.dark .mark { color: hsl(var(--hue) 90% 84%); }
+/* Picked lines: a tint with a solid edge, not a block of colour. */
+.diff .no.picked, .diff .add .no.picked, .diff .del .no.picked { background: color-mix(in srgb, var(--lerd-accent) 28%, transparent); color: var(--lerd-text); box-shadow: inset -3px 0 var(--lerd-accent); }
+
+input[type="checkbox"] { width: 16px; height: 16px; flex: none; }
+.row:focus-visible, .item:focus-visible, button.nav:focus-visible, .tool:focus-visible, nav button:focus-visible { outline: 2px solid var(--lerd-accent); outline-offset: -2px; }
+
+/* Very wide screens: a readable measure instead of rows a metre long. */
+.home > * { max-width: 1240px; margin-left: auto; margin-right: auto; }
+.home > h3 { margin-top: 14px; margin-bottom: 8px; }
+
+/* A project view needs the width more than the sidebar does. */
+@media (max-width: 1100px) { #app.in-project .rail { display: none; } }
+.tool.repo { flex: 0 1 300px; } .tool.branch { flex: 0 1 230px; } .joined { flex: 0 0 auto; }
+
+/* Narrow: toolbar wraps, and lists sit above what they open. */
+@media (max-width: 700px) {
+  header { flex-wrap: wrap; height: auto; overflow: visible; }
+  header .tool { height: 46px; }
+  .tool.repo, .tool.branch { flex: 1 1 130px; width: auto; }
+  .joined { flex: 1 1 150px; } .tool.sync { flex: 1; width: auto; }
+  header > button:not(.tool) { margin: 6px 0 6px 6px; }
+  header > .grow { display: none; }
+  /* The whole column scrolls, so the commit button is never squeezed out. */
+  .split { flex-direction: column; overflow: auto; }
+  .left, .files { display: flex; width: auto; flex: none; overflow: visible; border-right: 0; border-bottom: 1px solid var(--lerd-line); }
+  .left > .scroll, .files > .scroll { flex: none; max-height: 34vh; }
+  .right { flex: 1 0 auto; min-height: 340px; }
+  .right > .split { overflow: visible; }
+  .bar { flex-wrap: wrap; }
+  .home-head { padding: 8px 10px; } .home { padding: 4px 10px 16px; }
+  .home-head .find { flex: 1 1 100%; width: auto; order: 2; }
+  .item > .tools { flex: 1 1 100%; justify-content: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
+}
+
+.tool.arrow { min-width: 26px; justify-content: center; }
+.drop { width: min(340px, calc(100vw - 8px)); }
+.drop-foot button { white-space: normal; height: auto; min-height: 28px; }
+.chip.on { color: color-mix(in srgb, var(--lerd-accent) 60%, var(--lerd-text)); }
+
+.modal-body label { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 701px) and (max-width: 900px) { .tool.repo, .tool.branch { flex-basis: 150px; } .tool.sync { width: 180px; } header .tool .lines small { display: none; } }
+.home > h3 { margin-left: auto; margin-right: auto; width: 100%; }
