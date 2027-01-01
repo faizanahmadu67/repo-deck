@@ -109,6 +109,12 @@ Interactive rebase, pull request review, syntax colouring and GitHub Enterprise.
 node --test test/*.test.js
 ```
 
+## Author
+
+RepoDeck is designed and built by **[Faizan Ahmad](https://github.com/faizanahmadu67)**, and was first released on 30 December 2026. This repository is its official home.
+
 ## License
 
-[MIT](LICENSE)
+Copyright © 2026-2027 Faizan Ahmad. Released under the [MIT License](LICENSE).
+
+You are free to use, change and share RepoDeck, including commercially. Every copy or substantial part of it must keep the copyright notice and the license text, so the credit to the original author stays with the code.
